@@ -8,6 +8,7 @@ import { getApiErrorMessage } from "./services/api"
 import { loginUser } from "./services/authService"
 import { getRoleHomePath } from "@/auth/AuthContext"
 import { useAuth } from "@/auth/useAuth"
+import { prefetchForRole } from "@/queries/prefetch"
 import {
   loginSchema,
   type LoginInput,
@@ -48,6 +49,7 @@ export default function Login() {
         fullName: data.fullName,
         email: data.email ?? values.email,
       })
+      prefetchForRole(user?.role)
       const target =
         fromPath && fromPath !== "/login" && fromPath !== "/signup"
           ? fromPath

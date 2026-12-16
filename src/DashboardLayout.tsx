@@ -1,6 +1,11 @@
 import { NavLink, Outlet } from "react-router-dom";
 import { useAuth } from "@/auth/useAuth";
 import { getInitials } from "@/utils/user";
+import {
+  prefetchCatalogsRoute,
+  prefetchProjectsRoute,
+  prefetchUploadRoute,
+} from "@/queries/prefetch";
 
 export default function DashboardLayout() {
   const { user } = useAuth();
@@ -23,9 +28,9 @@ export default function DashboardLayout() {
 
         <nav className="space-y-2 flex-1">
           
-          <SidebarLink to="/dashboard/upload" label="New Project" />
-          <SidebarLink to="/dashboard/projects" label="My Projects" />
-          <SidebarLink to="/dashboard/catalogs" label="My Catalogs" />
+          <SidebarLink to="/dashboard/upload" label="New Project" onPrefetch={prefetchUploadRoute} />
+          <SidebarLink to="/dashboard/projects" label="My Projects" onPrefetch={prefetchProjectsRoute} />
+          <SidebarLink to="/dashboard/catalogs" label="My Catalogs" onPrefetch={prefetchCatalogsRoute} />
 
         </nav>
 
@@ -52,12 +57,15 @@ export default function DashboardLayout() {
 interface SidebarLinkProps {
   to: string;
   label: string;
+  onPrefetch?: () => void;
 }
 
-function SidebarLink({ to, label }: SidebarLinkProps) {
+function SidebarLink({ to, label, onPrefetch }: SidebarLinkProps) {
   return (
     <NavLink
       to={to}
+      onMouseEnter={onPrefetch}
+      onFocus={onPrefetch}
       className={({ isActive }) =>
         `block p-3 rounded-full transition-all ${
           isActive ? "bg-accent text-white shadow-md" : "text-muted-foreground hover:bg-muted"

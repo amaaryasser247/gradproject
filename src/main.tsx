@@ -1,10 +1,20 @@
 import { Suspense, lazy } from "react"
 import ReactDOM from "react-dom/client"
 import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom"
+import { QueryClientProvider } from "@tanstack/react-query"
 import "./index.css"
 import PageLoader from "./components/PageLoader"
 import ProtectedRoute from "./ProtectedRoute"
 import { AuthProvider } from "@/auth/AuthProvider"
+import { queryClient } from "@/queries/queryClient"
+
+const ReactQueryDevtools = import.meta.env.DEV
+  ? lazy(() =>
+      import("@tanstack/react-query-devtools").then((m) => ({
+        default: m.ReactQueryDevtools,
+      }))
+    )
+  : null
 
 const App = lazy(() => import("./App"))
 const Login = lazy(() => import("./Login"))
@@ -33,10 +43,15 @@ if (!rootElement) {
   throw new Error("Root element #root not found")
 }
 
+const handleLogoutClearCache = () => {
+  queryClient.clear()
+}
+
 ReactDOM.createRoot(rootElement).render(
-  <BrowserRouter>
-    <AuthProvider>
-      <Suspense fallback={<PageLoader />}>
+  <QueryClientProvider client={queryClient}>
+    <BrowserRouter>
+      <AuthProvider onLogout={handleLogoutClearCache}>
+        <Suspense fallback={<PageLoader />}>
         <Routes>
           <Route path="/" element={<App />} />
           <Route path="/login" element={<Login />} />
@@ -98,7 +113,13 @@ ReactDOM.createRoot(rootElement).render(
 
           <Route path="*" element={<NotFound />} />
         </Routes>
+        </Suspense>
+      </AuthProvider>
+    </BrowserRouter>
+    {ReactQueryDevtools && (
+      <Suspense fallback={null}>
+        <ReactQueryDevtools initialIsOpen={false} />
       </Suspense>
-    </AuthProvider>
-  </BrowserRouter>
+    )}
+  </QueryClientProvider>
 )

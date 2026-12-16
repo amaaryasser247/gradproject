@@ -3,7 +3,7 @@ import { useForm, useWatch } from "react-hook-form"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { useNavigate } from "react-router-dom"
 import { getApiErrorMessage } from "./services/api"
-import { createProduct } from "./services/productService"
+import { useCreateProductMutation } from "@/queries/products"
 import {
   addProductSchema,
   getCategoryId,
@@ -16,6 +16,7 @@ export default function AddProduct() {
   const navigate = useNavigate()
   const [imagePreview, setImagePreview] = useState<string | null>(null)
   const [submitError, setSubmitError] = useState("")
+  const createProductMutation = useCreateProductMutation()
 
   const {
     register,
@@ -72,7 +73,7 @@ export default function AddProduct() {
     formData.append("Image", values.image)
 
     try {
-      await createProduct(formData)
+      await createProductMutation.mutateAsync(formData)
       navigate("/vendor/products")
     } catch (error: unknown) {
       setSubmitError(

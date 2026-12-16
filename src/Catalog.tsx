@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
 import { useNavigate, useParams } from "react-router-dom"
 import {
   Camera,
@@ -9,14 +9,13 @@ import {
   Share2,
   Trash2,
 } from "lucide-react"
-import { getProjectById } from "./services/projectservice"
 import {
   buildShareUrl,
   formatCurrency,
-  getProposalById,
   sendCatalogEmail,
   saveCatalog,
   deleteCatalog,
+  SERVICE_FEE,
   type CatalogProduct,
   type CatalogRecord,
   type CatalogTotals,
@@ -26,31 +25,39 @@ import {
   catalogEmailSchema,
   catalogQuantitySchema,
 } from "@/schemas/forms.schema"
+import { useProposalQuery } from "@/queries/proposals"
+import { useProjectQuery } from "@/queries/projects"
 
 export default function Catalog() {
   const { id = "" } = useParams<{ id: string }>()
   const navigate = useNavigate()
 
-  const [catalogName, setCatalogName] = useState("Loading Proposal...")
-  const [budget, setBudget] = useState<number>(0)
-  const [products, setProducts] = useState<CatalogProduct[]>([])
-  const [roomType, setRoomType] = useState("Room")
-  const [projectId, setProjectId] = useState(id)
-  const [createdAt, setCreatedAt] = useState(new Date().toISOString())
-  const [totals, setTotals] = useState<CatalogTotals>({
-    subtotal: 0,
-    tax: 0,
-    fees: 0,
-    total: 0,
-    remainingBudget: 0,
-    isOverBudget: false,
-  })
+  const {
+    data: proposal,
+    isLoading: isProposalLoading,
+    isError: isProposalError,
+  } = useProposalQuery(id)
+
+  const resolvedProjectId = proposal?.projectId || id
+  // Dependent project query only when proposal has no budget
+  const needsProjectBudget = Boolean(
+    proposal && !proposal.budget && resolvedProjectId
+  )
+  const { data: linkedProject } = useProjectQuery(
+    resolvedProjectId,
+    needsProjectBudget
+  )
+
+  const [nameOverride, setNameOverride] = useState<string | null>(null)
+  const [budgetOverride, setBudgetOverride] = useState<number | null>(null)
+  const [productsOverride, setProductsOverride] = useState<
+    CatalogProduct[] | null
+  >(null)
 
   const [email, setEmail] = useState("")
   const [status, setStatus] = useState("")
-  const [error, setError] = useState("")
+  const [actionError, setActionError] = useState("")
   const [isLoading, setIsLoading] = useState(false)
-  const [isFetching, setIsFetching] = useState(true)
   const emailInputRef = useRef<HTMLInputElement>(null)
   const objectUrlsRef = useRef<string[]>([])
 
@@ -61,46 +68,37 @@ export default function Catalog() {
     }
   }, [])
 
-  useEffect(() => {
-    async function loadProposal() {
-      try {
-        const proposal = await getProposalById(id)
-        setCatalogName(proposal.name)
-        setRoomType(proposal.roomType)
-        const pId = proposal.projectId || id
-        setProjectId(pId)
-        setCreatedAt(proposal.createdAt)
+  const catalogName = nameOverride ?? proposal?.name ?? "Interior Proposal"
+  const roomType = proposal?.roomType ?? "Room"
+  const projectId = resolvedProjectId
+  const createdAt = proposal?.createdAt ?? new Date().toISOString()
+  const products = useMemo(
+    () => productsOverride ?? proposal?.items ?? [],
+    [productsOverride, proposal?.items]
+  )
+  const budget =
+    budgetOverride ??
+    (proposal?.budget || linkedProject?.customerBudget || 0)
 
-        let budgetNum = proposal.budget
-        if (!budgetNum && pId) {
-          try {
-            const projRes = await getProjectById(pId)
-            budgetNum = projRes.data.customerBudget
-          } catch {
-            // ignore
-          }
-        }
-        setBudget(budgetNum)
-
-        setTotals({
-          subtotal: proposal.subtotal,
-          tax: proposal.tax,
-          fees: proposal.fees,
-          total: proposal.total,
-          remainingBudget: budgetNum - proposal.total,
-          isOverBudget: budgetNum > 0 && budgetNum < proposal.total,
-        })
-
-        setProducts(proposal.items)
-      } catch (err: unknown) {
-        console.error(err)
-        setError("Failed to load the proposal from the server.")
-      } finally {
-        setIsFetching(false)
-      }
+  const totals: CatalogTotals = useMemo(() => {
+    const subtotal = proposal?.subtotal ?? 0
+    const tax = proposal?.tax ?? 0
+    const fees = proposal?.fees ?? SERVICE_FEE
+    const total = proposal?.total ?? 0
+    return {
+      subtotal,
+      tax,
+      fees,
+      total,
+      remainingBudget: budget - total,
+      isOverBudget: budget > 0 && budget < total,
     }
-    loadProposal()
-  }, [id])
+  }, [proposal, budget])
+
+  const error =
+    actionError ||
+    (isProposalError ? "Failed to load the proposal from the server." : "")
+  const isFetching = isProposalLoading
 
   const catalog: CatalogRecord = {
     id,
@@ -114,27 +112,23 @@ export default function Catalog() {
   const handleBudgetChange = (raw: string) => {
     const parsed = catalogBudgetSchema.safeParse(raw === "" ? 0 : raw)
     if (!parsed.success) return
-    const nextBudget = parsed.data
-    setBudget(nextBudget)
-    setTotals((prev) => ({
-      ...prev,
-      remainingBudget: nextBudget - prev.total,
-      isOverBudget: nextBudget > 0 && nextBudget < prev.total,
-    }))
+    setBudgetOverride(parsed.data)
   }
 
   const updateQuantity = (productId: string, rawQuantity: string) => {
     const parsed = catalogQuantitySchema.safeParse(rawQuantity)
     const nextQty = parsed.success ? parsed.data : 1
-    setProducts((current) =>
-      current.map((product) =>
+    setProductsOverride((current) =>
+      (current ?? products).map((product) =>
         product.id === productId ? { ...product, quantity: nextQty } : product
       )
     )
   }
 
   const removeProduct = (productId: string) => {
-    setProducts((current) => current.filter((product) => product.id !== productId))
+    setProductsOverride((current) =>
+      (current ?? products).filter((product) => product.id !== productId)
+    )
   }
 
   const updateProductImage = (productId: string, file: File | undefined) => {
@@ -142,8 +136,8 @@ export default function Catalog() {
 
     const imageUrl = URL.createObjectURL(file)
     objectUrlsRef.current.push(imageUrl)
-    setProducts((current) =>
-      current.map((product) => {
+    setProductsOverride((current) =>
+      (current ?? products).map((product) => {
         if (product.id !== productId) return product
         if (product.image?.startsWith("blob:")) {
           URL.revokeObjectURL(product.image)
@@ -160,11 +154,11 @@ export default function Catalog() {
   }
 
   const handleEmail = async () => {
-    setError("")
+    setActionError("")
     setStatus("")
     const parsed = catalogEmailSchema.safeParse(email.trim())
     if (!parsed.success) {
-      setError("Enter a valid email address before sending.")
+      setActionError("Enter a valid email address before sending.")
       emailInputRef.current?.focus()
       return
     }
@@ -175,7 +169,7 @@ export default function Catalog() {
       await sendCatalogEmail({ email: parsed.data, catalog, totals, shareUrl })
       setStatus(`Catalog sent to ${parsed.data}`)
     } catch {
-      setError(
+      setActionError(
         "Email backend is not configured yet. Add a POST /api/send-catalog-email endpoint to send real emails."
       )
     } finally {
@@ -184,17 +178,17 @@ export default function Catalog() {
   }
 
   const copyLink = async () => {
-    setError("")
+    setActionError("")
     try {
       await navigator.clipboard.writeText(shareUrl)
       setStatus("Catalog link copied")
     } catch {
-      setError("Copy failed. Select and copy the link manually.")
+      setActionError("Copy failed. Select and copy the link manually.")
     }
   }
 
   const nativeShare = async () => {
-    setError("")
+    setActionError("")
     const shareData = {
       title: catalogName,
       text: `View this CASA MOOD catalog: ${catalogName}`,
@@ -210,7 +204,7 @@ export default function Catalog() {
       await navigator.share(shareData)
       setStatus("Catalog shared")
     } catch {
-      setError("Sharing was cancelled or unavailable.")
+      setActionError("Sharing was cancelled or unavailable.")
     }
   }
 
@@ -247,7 +241,7 @@ export default function Catalog() {
           <p className="text-sm font-semibold text-accent">Professional Catalog</p>
           <input
             value={catalogName}
-            onChange={(event) => setCatalogName(event.target.value)}
+            onChange={(event) => setNameOverride(event.target.value)}
             className="mt-1 w-full rounded-2xl border bg-card px-4 py-3 text-3xl font-bold text-foreground lg:min-w-120"
           />
           <p className="mt-2 text-muted-foreground">

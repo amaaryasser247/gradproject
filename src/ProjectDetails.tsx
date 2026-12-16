@@ -1,68 +1,58 @@
-import { useMemo, useState, useEffect, type SyntheticEvent } from "react"
+import { useMemo, useState, type SyntheticEvent } from "react"
 import { useNavigate, useParams } from "react-router-dom"
 import { ChevronDown, ChevronUp, Eye, X } from "lucide-react"
 import {
   calculateCatalogTotals,
   formatCurrency,
 } from "./services/catalogService"
-import { getProjectById } from "./services/projectservice"
-import api, { getApiErrorMessage } from "./services/api"
+import { getApiErrorMessage } from "./services/api"
 import {
-  createProposalRequestSchema,
-  type MatchedProduct,
-  type ProjectDetail,
-  type ProjectSelectedProduct,
-} from "@/schemas/api"
+  useCreateProposalMutation,
+  useProjectQuery,
+} from "@/queries/projects"
+import type { MatchedProduct, ProjectSelectedProduct } from "@/schemas/api"
 
 export default function ProjectDetails() {
   const navigate = useNavigate()
   const { id = "" } = useParams<{ id: string }>()
 
-  const [project, setProject] = useState<ProjectDetail | null>(null)
-  const [projectLoading, setProjectLoading] = useState(true)
-  const [projectError, setProjectError] = useState<string | null>(null)
+  const {
+    data: project,
+    isLoading: projectLoading,
+    isError: isProjectError,
+  } = useProjectQuery(id)
 
-  useEffect(() => {
-    let cancelled = false
-    async function fetchProject() {
-      try {
-        setProjectLoading(true)
-        setProjectError(null)
-        const { data } = await getProjectById(id)
-        if (!cancelled) setProject(data)
-      } catch {
-        if (!cancelled) setProjectError("Failed to load project.")
-      } finally {
-        if (!cancelled) setProjectLoading(false)
-      }
-    }
-    fetchProject()
-    return () => {
-      cancelled = true
-    }
-  }, [id])
+  const createProposalMutation = useCreateProposalMutation()
+  const [mutationError, setMutationError] = useState<string | null>(null)
+  const projectError =
+    mutationError ?? (isProjectError ? "Failed to load project." : null)
 
-  const [budget, setBudget] = useState<number | string>(0)
-  const [products, setProducts] = useState<ProjectSelectedProduct[]>([])
-  const [selectedMatched, setSelectedMatched] = useState<
-    Record<string, boolean>
-  >({})
+  const [budgetOverride, setBudgetOverride] = useState<number | string | null>(null)
+  const [productsOverride, setProductsOverride] = useState<
+    ProjectSelectedProduct[] | null
+  >(null)
+  const [selectedMatchedOverride, setSelectedMatchedOverride] = useState<
+    Record<string, boolean> | null
+  >(null)
   const [expandedItem, setExpandedItem] = useState<string | null>(null)
   const [viewProduct, setViewProduct] = useState<MatchedProduct | null>(null)
 
-  useEffect(() => {
-    if (!project) return
-    setBudget(project.customerBudget)
-
-    if (project.selectedProducts.length > 0) {
-      const matchedKeys: Record<string, boolean> = {}
+  const initialSelectedMatched = useMemo(() => {
+    const map: Record<string, boolean> = {}
+    if (project?.selectedProducts) {
       for (const sp of project.selectedProducts) {
-        matchedKeys[sp.mapKey] = true
+        map[sp.mapKey] = true
       }
-      setSelectedMatched(matchedKeys)
-      setProducts(project.selectedProducts)
     }
+    return map
   }, [project])
+
+  const budget = budgetOverride ?? project?.customerBudget ?? 0
+  const products = useMemo(
+    () => productsOverride ?? project?.selectedProducts ?? [],
+    [productsOverride, project?.selectedProducts]
+  )
+  const selectedMatched = selectedMatchedOverride ?? initialSelectedMatched
 
   const detectedItems = project?.detectedObjects ?? []
 
@@ -73,28 +63,31 @@ export default function ProjectDetails() {
 
   const toggleMatchedProduct = (detectedId: string, mp: MatchedProduct) => {
     const key = `${detectedId}-${mp.id}`
-    setSelectedMatched((prev) => {
-      const updated = { ...prev }
-      if (updated[key]) {
-        delete updated[key]
-        setProducts((curr) => curr.filter((p) => p.id !== mp.id))
-      } else {
-        updated[key] = true
-        setProducts((curr) => {
-          if (curr.find((p) => p.id === mp.id)) return curr
-          return [
-            ...curr,
-            {
-              ...mp,
-              quantity: 1,
-              mapKey: key,
-              sku: `MAT-${mp.id}`,
-            },
-          ]
-        })
-      }
-      return updated
-    })
+    const baseSelected = selectedMatchedOverride ?? initialSelectedMatched
+    const updated = { ...baseSelected }
+    if (updated[key]) {
+      delete updated[key]
+      setSelectedMatchedOverride(updated)
+      setProductsOverride((curr) =>
+        (curr ?? products).filter((p) => p.id !== mp.id)
+      )
+    } else {
+      updated[key] = true
+      setSelectedMatchedOverride(updated)
+      setProductsOverride((curr) => {
+        const list = curr ?? products
+        if (list.find((p) => p.id === mp.id)) return list
+        return [
+          ...list,
+          {
+            ...mp,
+            quantity: 1,
+            mapKey: key,
+            sku: `MAT-${mp.id}`,
+          },
+        ]
+      })
+    }
   }
 
   const getMatchedQuantity = (mpId: string): number => {
@@ -103,8 +96,8 @@ export default function ProjectDetails() {
   }
 
   const updateMatchedQuantity = (mpId: string, delta: number) => {
-    setProducts((curr) =>
-      curr.map((p) =>
+    setProductsOverride((curr) =>
+      (curr ?? products).map((p) =>
         p.id === mpId
           ? { ...p, quantity: Math.max(1, p.quantity + delta) }
           : p
@@ -113,47 +106,19 @@ export default function ProjectDetails() {
   }
 
   const generateCatalog = async () => {
-    setProjectError(null)
+    setMutationError(null)
     try {
-      const validated = createProposalRequestSchema.safeParse({
+      const proposalId = await createProposalMutation.mutateAsync({
         projectId: id,
-        selectedProducts: products.map((p) => ({
-          productId: p.id,
+        products: products.map((p) => ({
+          id: p.id,
           quantity: p.quantity,
         })),
       })
-
-      const productList = products.map((p) => ({
-        productId: p.id,
-        ProductId: p.id,
-        quantity: p.quantity,
-        Quantity: p.quantity,
-      }))
-
-      if (!validated.success && import.meta.env.DEV) {
-        console.warn("[proposal] Request payload warning:", validated.error)
-      }
-
-      const payload = {
-        projectId: id,
-        ProjectId: id,
-        products: productList,
-        selectedProducts: productList,
-        items: productList,
-        Items: productList,
-      }
-
-      const { data } = await api.post<
-        string | { id?: string; proposalId?: string; ProposalId?: string }
-      >("/Proposals", payload)
-      const proposalId =
-        typeof data === "string"
-          ? data
-          : data.id || data.proposalId || data.ProposalId || ""
       navigate(`/dashboard/catalog/${proposalId}`)
     } catch (err: unknown) {
       console.error(err)
-      setProjectError(
+      setMutationError(
         "Failed to create proposal. " + getApiErrorMessage(err, "Unknown error")
       )
     }
@@ -415,7 +380,7 @@ export default function ProjectDetails() {
                 type="number"
                 min="0"
                 value={budget}
-                onChange={(event) => setBudget(event.target.value)}
+                onChange={(event) => setBudgetOverride(event.target.value)}
                 className="w-full bg-transparent text-xl font-bold outline-none"
               />
             </label>

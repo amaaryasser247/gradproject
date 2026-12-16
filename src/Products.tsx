@@ -1,7 +1,11 @@
-import { useEffect, useState } from "react"
+import { useState } from "react"
 import { useNavigate } from "react-router-dom"
 import { getApiErrorMessage } from "./services/api"
-import { deleteProduct, getProducts } from "./services/productService"
+import {
+  useDeleteProductMutation,
+  useProductsQuery,
+} from "@/queries/products"
+import { prefetchAddProductRoute } from "@/queries/prefetch"
 import type { Product } from "@/schemas/api"
 
 export default function Products() {
@@ -10,29 +14,19 @@ export default function Products() {
   const [search, setSearch] = useState("")
   const [category, setCategory] = useState("All Categories")
   const [stock, setStock] = useState("All Stock Status")
+  const [deleteError, setDeleteError] = useState("")
 
-  const [products, setProducts] = useState<Product[]>([])
-  const [error, setError] = useState("")
+  const { data: products = [], error: queryError } = useProductsQuery()
+  const deleteMutation = useDeleteProductMutation()
 
-  useEffect(() => {
-    async function loadProducts() {
-      try {
-        const apiProducts = await getProducts()
-        if (apiProducts.length > 0) {
-          setProducts(apiProducts)
-        }
-      } catch (err: unknown) {
-        setError(
-          getApiErrorMessage(
-            err,
-            "Showing sample products because products could not be loaded."
-          )
+  const error =
+    deleteError ||
+    (queryError
+      ? getApiErrorMessage(
+          queryError,
+          "Showing sample products because products could not be loaded."
         )
-      }
-    }
-
-    loadProducts()
-  }, [])
+      : "")
 
   const categories = [
     "All Categories",
@@ -52,12 +46,11 @@ export default function Products() {
   })
 
   const handleDelete = async (id: string) => {
-    setProducts((prev) => prev.filter((p) => p.id !== id))
-
+    setDeleteError("")
     try {
-      await deleteProduct(id)
+      await deleteMutation.mutateAsync(id)
     } catch (err: unknown) {
-      setError(
+      setDeleteError(
         getApiErrorMessage(
           err,
           "Product was removed locally, but the API delete failed."
@@ -84,6 +77,8 @@ export default function Products() {
 
           <button
             onClick={() => navigate("/vendor/add-product")}
+            onMouseEnter={prefetchAddProductRoute}
+            onFocus={prefetchAddProductRoute}
             className="bg-accent text-white px-5 py-2 rounded-xl shadow hover:scale-105 transition"
           >
             + Add Product

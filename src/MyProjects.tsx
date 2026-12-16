@@ -1,36 +1,15 @@
-import { useEffect, useState } from "react"
 import { Link, useNavigate } from "react-router-dom"
-import { getProjects } from "./services/projectservice"
 import { useAuth } from "@/auth/useAuth"
 import { getFirstName } from "@/utils/user"
-import type { ProjectSummary } from "@/schemas/api"
+import { useProjectsQuery } from "@/queries/projects"
+import { prefetchProjectDetailRoute, prefetchUploadRoute } from "@/queries/prefetch"
 
 export default function MyProjects() {
   const navigate = useNavigate()
   const { user } = useAuth()
   const firstName = getFirstName(user?.fullName, "Designer")
 
-  const [projects, setProjects] = useState<ProjectSummary[]>([])
-  const [loading, setLoading] = useState(true)
-
-  useEffect(() => {
-    let cancelled = false
-    async function fetchProjects() {
-      try {
-        setLoading(true)
-        const { data } = await getProjects()
-        if (!cancelled) setProjects(data)
-      } catch (err: unknown) {
-        console.error("Failed to load projects:", err)
-      } finally {
-        if (!cancelled) setLoading(false)
-      }
-    }
-    fetchProjects()
-    return () => {
-      cancelled = true
-    }
-  }, [])
+  const { data: projects = [], isLoading: loading } = useProjectsQuery()
 
   return (
     <div className="space-y-10">
@@ -46,6 +25,8 @@ export default function MyProjects() {
 
         <button
           onClick={() => navigate("/dashboard/upload")}
+          onMouseEnter={prefetchUploadRoute}
+          onFocus={prefetchUploadRoute}
           className="bg-accent text-white px-6 py-3 rounded-full shadow-md hover:opacity-90 transition"
         >
           + New Project
@@ -176,7 +157,12 @@ export default function MyProjects() {
         <div className="grid md:grid-cols-2 gap-6 p-6">
           {!loading &&
             projects.map((project) => (
-              <Link to={`/dashboard/project/${project.id}`} key={project.id}>
+              <Link
+                to={`/dashboard/project/${project.id}`}
+                key={project.id}
+                onMouseEnter={() => prefetchProjectDetailRoute(project.id)}
+                onFocus={() => prefetchProjectDetailRoute(project.id)}
+              >
                 <div className="rounded-2xl overflow-hidden shadow-sm hover:shadow-lg transition cursor-pointer">
                   <div className="relative">
                     <img

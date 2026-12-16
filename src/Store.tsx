@@ -1,7 +1,7 @@
-import { useEffect, useState } from "react"
+import { useMemo, useState } from "react"
 import { Link, useNavigate } from "react-router-dom"
-import { getAllProducts } from "./services/productService"
-import { getCategories } from "./services/categoryService"
+import { useProductsQuery } from "@/queries/products"
+import { useCategoriesQuery } from "@/queries/categories"
 import type { Product } from "@/schemas/api"
 
 const BADGE_STYLES: Record<string, string> = {
@@ -91,28 +91,17 @@ export default function Store() {
   const [activeCategory, setActiveCategory] = useState("All")
   const [search, setSearch] = useState("")
   const [sortBy, setSortBy] = useState("default")
-  const [products, setProducts] = useState<Product[]>([])
-  const [categories, setCategories] = useState<string[]>(["All"])
 
-  useEffect(() => {
-    async function loadData() {
-      try {
-        const [productsData, categoriesRes] = await Promise.all([
-          getAllProducts(),
-          getCategories(),
-        ])
-        setProducts(productsData)
+  const { data: products = [] } = useProductsQuery()
+  const { data: apiCategories = [] } = useCategoriesQuery()
 
-        if (categoriesRes.data.length > 0) {
-          setCategories(["All", ...categoriesRes.data.map((c) => c.name)])
-        }
-      } catch (error: unknown) {
-        console.error("Failed to load store data:", error)
-      }
-    }
-
-    loadData()
-  }, [])
+  const categories = useMemo(
+    () =>
+      apiCategories.length > 0
+        ? ["All", ...apiCategories.map((c) => c.name)]
+        : ["All"],
+    [apiCategories]
+  )
 
   const filtered = products
     .filter(

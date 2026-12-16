@@ -1,7 +1,10 @@
 import { useState, useEffect } from "react"
 import { useForm, useWatch } from "react-hook-form"
 import { zodResolver } from "@hookform/resolvers/zod"
-import { getProfile, updateProfile } from "./services/profileservice"
+import {
+  useProfileQuery,
+  useUpdateProfileMutation,
+} from "@/queries/profile"
 import { useAuth } from "@/auth/useAuth"
 import { getInitials } from "@/utils/user"
 import {
@@ -34,10 +37,15 @@ interface ProfileTab {
 export default function Profile() {
   const { user } = useAuth()
   const [activeTab, setActiveTab] = useState("personal")
-  const [storeName, setStoreName] = useState("")
+  const [storeNameOverride, setStoreNameOverride] = useState<string | null>(null)
   const [website, setWebsite] = useState("")
-  const [logoImageUrl, setLogoImageUrl] = useState("")
   const [status, setStatus] = useState("")
+
+  const { data: profileData } = useProfileQuery()
+  const updateProfileMutation = useUpdateProfileMutation()
+
+  const storeName = storeNameOverride ?? profileData?.vendorName ?? ""
+  const logoImageUrl = profileData?.logoImageUrl ?? ""
 
   const {
     register,
@@ -67,36 +75,27 @@ export default function Profile() {
   const headerLocation = formLocation?.trim() || "Cairo, Egypt"
 
   useEffect(() => {
-    async function load() {
-      try {
-        const { data } = await getProfile()
-        reset({
-          fullName: data.vendorName || "",
-          email: data.email || "",
-          phone: data.phoneNumber || "",
-          location: data.location || "",
-          bio: data.bio || "",
-        })
-        setStoreName(data.vendorName || "")
-        setLogoImageUrl(data.logoImageUrl || "")
-      } catch (e: unknown) {
-        console.warn("Profile fetch error:", e)
-      }
-    }
-    load()
-  }, [reset])
+    if (!profileData) return
+    reset({
+      fullName: profileData.vendorName || user?.fullName || "",
+      email: profileData.email || user?.email || "",
+      phone: profileData.phoneNumber || "",
+      location: profileData.location || "",
+      bio: profileData.bio || "",
+    })
+  }, [profileData, reset, user?.email, user?.fullName])
 
   const onSavePersonal = async (values: VendorProfileValues) => {
     setStatus("Saving...")
     try {
-      await updateProfile({
+      await updateProfileMutation.mutateAsync({
         vendorName: values.fullName,
         location: values.location,
         phoneNumber: values.phone,
         bio: values.bio,
         logoImageUrl,
       })
-      setStoreName(values.fullName)
+      setStoreNameOverride(values.fullName)
       setStatus("Profile updated successfully!")
       setTimeout(() => setStatus(""), 3000)
     } catch {
@@ -108,7 +107,7 @@ export default function Profile() {
     const current = getValues()
     setStatus("Saving...")
     try {
-      await updateProfile({
+      await updateProfileMutation.mutateAsync({
         vendorName: storeName || current.fullName,
         location: current.location ?? "",
         phoneNumber: current.phone ?? "",
@@ -378,7 +377,7 @@ export default function Profile() {
                       <input
                         className="flex-1 outline-none text-sm text-foreground"
                         value={storeName}
-                        onChange={(e) => setStoreName(e.target.value)}
+                        onChange={(e) => setStoreNameOverride(e.target.value)}
                       />
                     </div>
                   </div>

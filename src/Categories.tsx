@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react"
+import { useMemo, useState } from "react"
 import { useForm } from "react-hook-form"
 import { zodResolver } from "@hookform/resolvers/zod"
 import {
@@ -17,7 +17,10 @@ import {
   type LucideIcon,
 } from "lucide-react"
 import { getApiErrorMessage } from "./services/api"
-import { createCategory, getCategories } from "./services/categoryService"
+import {
+  useCategoriesQuery,
+  useCreateCategoryMutation,
+} from "@/queries/categories"
 import type { Category } from "@/schemas/api"
 import {
   categoryModalSchema,
@@ -71,8 +74,32 @@ function createLocalCategory(name: string): Category {
 export default function Categories() {
   const [hovered, setHovered] = useState<string | number | null>(null)
   const [showModal, setShowModal] = useState(false)
-  const [catList, setCatList] = useState<Category[]>(fallbackCategories)
-  const [error, setError] = useState("")
+  const [addedCategories, setAddedCategories] = useState<Category[]>([])
+  const [deletedIds, setDeletedIds] = useState<Set<string | number>>(
+    () => new Set()
+  )
+
+  const { data: apiCategories = [], error: queryError } = useCategoriesQuery()
+  const createCategoryMutation = useCreateCategoryMutation()
+
+  const error = queryError
+    ? getApiErrorMessage(
+        queryError,
+        "Showing sample categories because categories could not be loaded."
+      )
+    : ""
+
+  const catList = useMemo(() => {
+    const base = apiCategories.length > 0 ? apiCategories : fallbackCategories
+    const existingNames = new Set(base.map((c) => c.name.trim().toLowerCase()))
+    const merged = [
+      ...base,
+      ...addedCategories.filter(
+        (c) => !existingNames.has(c.name.trim().toLowerCase())
+      ),
+    ]
+    return merged.filter((c) => !deletedIds.has(c.id))
+  }, [apiCategories, addedCategories, deletedIds])
 
   const {
     register,
@@ -84,26 +111,6 @@ export default function Categories() {
     resolver: zodResolver(categoryModalSchema),
     defaultValues: { name: "" },
   })
-
-  useEffect(() => {
-    async function loadCategories() {
-      try {
-        const res = await getCategories()
-        if (res.data.length > 0) {
-          setCatList(res.data)
-        }
-      } catch (err: unknown) {
-        setError(
-          getApiErrorMessage(
-            err,
-            "Showing sample categories because categories could not be loaded."
-          )
-        )
-      }
-    }
-
-    loadCategories()
-  }, [])
 
   const onAddCategory = async (values: CategoryModalValues) => {
     const trimmed = values.name.trim()
@@ -121,21 +128,31 @@ export default function Categories() {
 
     if (!existingDefault) {
       try {
-        await createCategory(trimmed)
+        await createCategoryMutation.mutateAsync(trimmed)
       } catch {
-        // Silent catch to preserve existing behavior
+        // Keep adding to UI even if the API call fails
       }
     }
 
     const category: Category = existingDefault ?? createLocalCategory(trimmed)
 
-    setCatList((prev) => [...prev, category])
+    setAddedCategories((prev) => [...prev, category])
+    setDeletedIds((prev) => {
+      if (!prev.has(category.id)) return prev
+      const next = new Set(prev)
+      next.delete(category.id)
+      return next
+    })
     reset()
     setShowModal(false)
   }
 
   const handleDelete = (id: string | number) => {
-    setCatList((prev) => prev.filter((cat) => cat.id !== id))
+    setDeletedIds((prev) => {
+      const next = new Set(prev)
+      next.add(id)
+      return next
+    })
   }
 
   return (

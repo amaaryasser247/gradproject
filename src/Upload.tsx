@@ -2,7 +2,7 @@ import { useState, type ChangeEvent } from "react"
 import { useForm, useWatch } from "react-hook-form"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { useNavigate } from "react-router-dom"
-import { createProject } from "./services/projectservice"
+import { useCreateProjectMutation } from "@/queries/projects"
 import {
   createProjectSchema,
   ROOM_TYPES,
@@ -13,6 +13,7 @@ import {
 export default function Upload() {
   const navigate = useNavigate()
   const [submitError, setSubmitError] = useState("")
+  const createProjectMutation = useCreateProjectMutation()
 
   const {
     register,
@@ -43,7 +44,7 @@ export default function Upload() {
   async function onSubmit(values: CreateProjectValues) {
     setSubmitError("")
     try {
-      const { data } = await createProject({
+      const data = await createProjectMutation.mutateAsync({
         name: values.name,
         roomType: values.roomType,
         budget: values.budget,

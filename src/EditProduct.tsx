@@ -3,7 +3,7 @@ import { useForm, useWatch } from "react-hook-form"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { useLocation, useNavigate } from "react-router-dom"
 import { getApiErrorMessage } from "./services/api"
-import { updateProduct } from "./services/productService"
+import { useUpdateProductMutation } from "@/queries/products"
 import {
   editProductSchema,
   getCategoryId,
@@ -35,6 +35,7 @@ export default function EditProduct() {
   const [image, setImage] = useState(product?.image || "")
   const blobUrlRef = useRef<string | null>(null)
   const [submitError, setSubmitError] = useState("")
+  const updateProductMutation = useUpdateProductMutation()
 
   const {
     register,
@@ -103,7 +104,7 @@ export default function EditProduct() {
     }
 
     try {
-      await updateProduct(product.id, formData)
+      await updateProductMutation.mutateAsync({ id: product.id, formData })
       navigate("/vendor/products")
     } catch (error: unknown) {
       setSubmitError(

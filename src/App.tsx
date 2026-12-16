@@ -1,5 +1,9 @@
 import type { ReactNode } from "react"
 import { Link, useNavigate } from "react-router-dom"
+import {
+  prefetchStoreRoute,
+  prefetchUploadRoute,
+} from "@/queries/prefetch"
 
 interface CardProps {
   icon: ReactNode
@@ -54,7 +58,7 @@ function App() {
   <ul className="hidden md:flex items-center gap-10 text-muted-foreground font-medium">
   <li><a href="#features" className="text-accent font-semibold">Features</a></li>
   <li><a href="#how" className="text-accent font-semibold">How It Works</a></li>
-  <li><Link to="/vendor/store" className="text-accent font-semibold">Store</Link></li>
+  <li><Link to="/vendor/store" onMouseEnter={prefetchStoreRoute} onFocus={prefetchStoreRoute} className="text-accent font-semibold">Store</Link></li>
   <li><a href="#vendors" className="text-accent font-semibold">Vendors</a></li>
   <li><a href="#testimonials" className="text-accent font-semibold">Testimonials</a></li>
 </ul>
@@ -99,7 +103,11 @@ function App() {
         </p>
 
         <div className="mt-8 flex flex-col sm:flex-row gap-4">
-<Link to="/dashboard/upload">
+<Link
+  to="/dashboard/upload"
+  onMouseEnter={prefetchUploadRoute}
+  onFocus={prefetchUploadRoute}
+>
   <button className="bg-accent text-white px-6 py-3 rounded-xl shadow-lg hover:opacity-90 transition">
     Upload Design
   </button>

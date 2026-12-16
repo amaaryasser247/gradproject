@@ -2,6 +2,14 @@ import { Link, useLocation, useNavigate } from "react-router-dom"
 import { useAuth } from "@/auth/useAuth"
 import { getInitials } from "@/utils/user"
 import {
+  prefetchAddProductRoute,
+  prefetchAnalyticsRoute,
+  prefetchCategoriesRoute,
+  prefetchInventoryRoute,
+  prefetchProductsRoute,
+  prefetchProfileRoute,
+} from "@/queries/prefetch"
+import {
   Package,
   PlusCircle,
   Layers,
@@ -16,6 +24,7 @@ interface MenuItem {
   name: string
   icon: LucideIcon
   path: string
+  onPrefetch: () => void
 }
 
 export default function Sidebar() {
@@ -33,12 +42,12 @@ export default function Sidebar() {
   }
 
   const menu: MenuItem[] = [
-    { name: "Products", icon: Package, path: "/vendor/products" },
-    { name: "Add Product", icon: PlusCircle, path: "/vendor/add-product" },
-    { name: "Categories", icon: Layers, path: "/vendor/categories" },
-    { name: "Analytics", icon: BarChart3, path: "/vendor/analytics" },
-    { name: "Inventory", icon: Boxes, path: "/vendor/inventory" },
-    { name: "Profile", icon: User, path: "/vendor/profile" },
+    { name: "Products", icon: Package, path: "/vendor/products", onPrefetch: prefetchProductsRoute },
+    { name: "Add Product", icon: PlusCircle, path: "/vendor/add-product", onPrefetch: prefetchAddProductRoute },
+    { name: "Categories", icon: Layers, path: "/vendor/categories", onPrefetch: prefetchCategoriesRoute },
+    { name: "Analytics", icon: BarChart3, path: "/vendor/analytics", onPrefetch: prefetchAnalyticsRoute },
+    { name: "Inventory", icon: Boxes, path: "/vendor/inventory", onPrefetch: prefetchInventoryRoute },
+    { name: "Profile", icon: User, path: "/vendor/profile", onPrefetch: prefetchProfileRoute },
   ]
 
   return (
@@ -64,6 +73,8 @@ export default function Sidebar() {
             <Link
               key={item.name}
               to={item.path}
+              onMouseEnter={item.onPrefetch}
+              onFocus={item.onPrefetch}
               className={`flex items-center gap-3 px-4 py-3 rounded-xl transition ${
                 active
                   ? "bg-accent text-white shadow"

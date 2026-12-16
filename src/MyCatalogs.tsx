@@ -9,6 +9,7 @@ import {
   getCatalogs,
   saveCatalog,
 } from "./services/catalogService"
+import { prefetchCatalogDetailRoute } from "@/queries/prefetch"
 
 export default function MyCatalogs() {
   const navigate = useNavigate()
@@ -127,6 +128,8 @@ export default function MyCatalogs() {
               <Link
                 key={catalog.id}
                 to={`/dashboard/catalog/${catalog.id}`}
+                onMouseEnter={() => prefetchCatalogDetailRoute(catalog.id)}
+                onFocus={() => prefetchCatalogDetailRoute(catalog.id)}
                 className="group overflow-hidden rounded-2xl bg-card shadow-sm transition hover:-translate-y-1 hover:shadow-lg"
               >
                 <div className="grid gap-5 p-5 md:grid-cols-[180px_1fr]">
