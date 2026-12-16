@@ -165,18 +165,15 @@ export default function Store() {
         </div>
       </nav>
 
-      <div
-        className="py-16 text-center"
-        style={{ background: "linear-gradient(135deg,#c76f56,#5e6b5f)" }}
-      >
-        <div className="inline-flex items-center gap-2 bg-card/20 text-white px-4 py-2 rounded-full text-sm mb-4">
-          <Sparkles size={15} aria-hidden="true" />
+      <div className="bg-muted border-b border-border py-14 text-center px-6">
+        <div className="inline-flex items-center gap-2 bg-white border border-border text-accent px-4 py-1.5 rounded-full text-xs font-semibold mb-4">
+          <Sparkles size={14} aria-hidden="true" />
           Verified Egyptian Furniture Vendors
         </div>
-        <h1 className="text-4xl md:text-5xl font-bold text-white">
+        <h1 className="text-3xl md:text-5xl font-bold text-foreground">
           Furniture Store
         </h1>
-        <p className="mt-3 text-white/80 text-lg">
+        <p className="mt-3 text-muted-foreground text-base max-w-xl mx-auto">
           Browse real products with real prices from trusted suppliers
         </p>
       </div>
@@ -253,7 +250,7 @@ export default function Store() {
         )}
       </div>
 
-      <div className="mt-20 py-8 text-center text-accent text-sm border-t border-[#e7cfc5] bg-muted">
+      <div className="mt-20 py-8 text-center text-muted-foreground text-xs border-t border-border bg-muted">
         © 2026 CASA MOOD. All rights reserved.
       </div>
     </div>
