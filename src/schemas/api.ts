@@ -277,12 +277,113 @@ export interface MatchedProduct {
   similarity: number
 }
 
+export interface BoundingBox {
+  x: number
+  y: number
+  width: number
+  height: number
+}
+
 export interface DetectedObjectItem {
   id: string
   label: string
   category: string
   cropUrl: string
+  boundingBox?: BoundingBox
   matchedProducts: MatchedProduct[]
+}
+
+function clampUnit(n: number): number {
+  return Math.max(0, Math.min(1, n))
+}
+
+function parseOptionalBoundingBox(
+  raw: unknown,
+  imgW?: number,
+  imgH?: number
+): BoundingBox | undefined {
+  if (!raw) return undefined
+
+  let x: number | null = null
+  let y: number | null = null
+  let width: number | null = null
+  let height: number | null = null
+
+  if (Array.isArray(raw) && raw.length >= 4) {
+    const [a, b, c, d] = raw.map((v) => Number(v))
+    if (
+      a !== undefined &&
+      b !== undefined &&
+      c !== undefined &&
+      d !== undefined &&
+      Number.isFinite(a) &&
+      Number.isFinite(b) &&
+      Number.isFinite(c) &&
+      Number.isFinite(d)
+    ) {
+      x = a
+      y = b
+      width = c
+      height = d
+    }
+  } else if (typeof raw === "object") {
+    const b = raw as Record<string, unknown>
+    const rx = b.x ?? b.X ?? b.left ?? b.xmin ?? b.xMin ?? b.x1
+    const ry = b.y ?? b.Y ?? b.top ?? b.ymin ?? b.yMin ?? b.y1
+    const rw = b.width ?? b.Width ?? b.w
+    const rh = b.height ?? b.Height ?? b.h
+    const rx2 = b.xmax ?? b.xMax ?? b.x2 ?? b.right
+    const ry2 = b.ymax ?? b.yMax ?? b.y2 ?? b.bottom
+
+    const nx = rx !== undefined ? Number(rx) : NaN
+    const ny = ry !== undefined ? Number(ry) : NaN
+    const nw =
+      rw !== undefined
+        ? Number(rw)
+        : rx2 !== undefined
+          ? Number(rx2) - nx
+          : NaN
+    const nh =
+      rh !== undefined
+        ? Number(rh)
+        : ry2 !== undefined
+          ? Number(ry2) - ny
+          : NaN
+
+    if (
+      Number.isFinite(nx) &&
+      Number.isFinite(ny) &&
+      Number.isFinite(nw) &&
+      Number.isFinite(nh)
+    ) {
+      x = nx
+      y = ny
+      width = nw
+      height = nh
+    }
+  }
+
+  if (x === null || y === null || width === null || height === null) {
+    return undefined
+  }
+  if (width <= 0 || height <= 0) return undefined
+
+  // Normalize pixel coordinates if backend sends values > 1
+  if (x > 1 || y > 1 || width > 1 || height > 1) {
+    const refW = imgW && imgW > 1 ? imgW : Math.max(x + width, 1000)
+    const refH = imgH && imgH > 1 ? imgH : Math.max(y + height, 1000)
+    x = x / refW
+    y = y / refH
+    width = width / refW
+    height = height / refH
+  }
+
+  return {
+    x: clampUnit(x),
+    y: clampUnit(y),
+    width: clampUnit(width),
+    height: clampUnit(height),
+  }
 }
 
 export interface ProjectSelectedProduct extends MatchedProduct {
@@ -348,11 +449,18 @@ export const projectDetailSchema = z
         }
       }
 
+      const boundingBox = parseOptionalBoundingBox(
+        obj.boundingBox ?? obj.BoundingBox ?? obj.bbox ?? obj.box ?? obj.bounds,
+        toNumber(r.imageWidth ?? r.width, 0) || undefined,
+        toNumber(r.imageHeight ?? r.height, 0) || undefined
+      )
+
       return {
         id: firstNonEmptyString(obj.id) || String(idx),
         label: typeStr.charAt(0).toUpperCase() + typeStr.slice(1),
         category: typeStr,
         cropUrl: firstNonEmptyString(obj.crop_Url),
+        ...(boundingBox ? { boundingBox } : {}),
         matchedProducts,
       }
     })

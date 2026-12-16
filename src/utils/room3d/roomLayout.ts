@@ -1,5 +1,6 @@
 import * as THREE from "three"
 import type {
+  BoundingBox,
   DetectedObjectItem,
   MatchedProduct,
   ProjectSelectedProduct,
@@ -613,6 +614,7 @@ export interface SceneFurnitureSpec {
   kind: FurnitureKind
   dimensions: DimensionsMeters
   isPreviewOnly: boolean
+  boundingBox?: BoundingBox
 }
 
 export interface PlacedFurnitureSpec extends SceneFurnitureSpec {
@@ -630,13 +632,33 @@ export function resolveSceneItems(
   const specs: SceneFurnitureSpec[] = []
 
   if (selectedProducts.length > 0) {
+    // Map productId -> detected item's label & boundingBox so checked items
+    // inherit their real 2D spatial position from the uploaded photo.
+    const detectedByProductId = new Map<string, DetectedObjectItem>()
+    for (const det of detectedItems) {
+      for (const mp of det.matchedProducts) {
+        if (!detectedByProductId.has(mp.id)) {
+          detectedByProductId.set(mp.id, det)
+        }
+      }
+    }
+
     for (const sp of selectedProducts) {
+      const det = detectedByProductId.get(sp.id)
       const qty = Math.min(
         MAX_INSTANCES_PER_PRODUCT,
         Math.max(1, sp.quantity || 1)
       )
-      const kind = inferFurnitureKind(sp.category, sp.name)
+      const kind = inferFurnitureKind(
+        `${det?.label ?? ""} ${det?.category ?? ""} ${sp.category}`,
+        sp.name
+      )
       const dimensions = parseDimensionsMeters(sp.dimensions, kind)
+      if ((roomType ?? "").toLowerCase().includes("bedroom") && kind === "table") {
+        dimensions.width = 0.56
+        dimensions.depth = 0.46
+        dimensions.height = 0.52
+      }
       for (let i = 0; i < qty; i++) {
         specs.push({
           instanceId: `${sp.id}::${i}`,
@@ -644,6 +666,7 @@ export function resolveSceneItems(
           kind,
           dimensions,
           isPreviewOnly: false,
+          boundingBox: i === 0 ? det?.boundingBox : undefined,
         })
       }
     }
@@ -680,6 +703,7 @@ export function resolveSceneItems(
         kind,
         dimensions,
         isPreviewOnly: true,
+        boundingBox: item.boundingBox,
       })
     }
   }
@@ -879,6 +903,34 @@ export function clampToRoomBounds(
   }
 }
 
+function mapBoundingBoxToFloor(
+  bbox: BoundingBox,
+  roomSize: RoomSize
+): { x: number; z: number; rotY: number } {
+  const cx = bbox.x + bbox.width * 0.5 // 0 = left (-X), 1 = right (+X)
+  const bottomY = bbox.y + bbox.height // ~0.4 = back wall (-Z), ~0.95 = front (+Z)
+
+  const usableW = Math.max(1, roomSize.width - 0.8)
+  const usableD = Math.max(1, roomSize.depth - 0.8)
+
+  const x = (cx - 0.5) * usableW
+  // Map typical interior photo vertical floor range [0.45..0.95] -> [-0.45..+0.42] of room depth
+  const depthNorm = Math.max(0, Math.min(1, (bottomY - 0.42) / 0.53))
+  const z = (depthNorm - 0.52) * usableD
+
+  // Orient wall-adjacent furniture inward toward the room center
+  let rotY = 0
+  if (cx < 0.24) {
+    rotY = Math.PI / 2 // Against West wall -> face East
+  } else if (cx > 0.76) {
+    rotY = -Math.PI / 2 // Against East wall -> face West
+  } else if (depthNorm > 0.78) {
+    rotY = Math.PI // Near South foreground -> face North
+  }
+
+  return { x, z, rotY }
+}
+
 export function computeFurniturePlacements(
   roomType: string | undefined,
   items: SceneFurnitureSpec[],
@@ -906,10 +958,21 @@ export function computeFurniturePlacements(
     const idx = usedCounts[item.kind]
     usedCounts[item.kind] = idx + 1
 
-    const slot = kindSlots[idx]
-    let x = slot ? slot.x : ((idx % 3) - 1) * 1.15
-    let z = slot ? slot.z : (Math.floor(idx / 3) - 0.5) * 1.1
-    const rotY = slot ? slot.rotY : 0
+    let x: number
+    let z: number
+    let rotY: number
+
+    if (item.boundingBox) {
+      const mapped = mapBoundingBoxToFloor(item.boundingBox, roomSize)
+      x = mapped.x
+      z = mapped.z
+      rotY = mapped.rotY
+    } else {
+      const slot = kindSlots[idx]
+      x = slot ? slot.x : ((idx % 3) - 1) * 1.15
+      z = slot ? slot.z : (Math.floor(idx / 3) - 0.5) * 1.1
+      rotY = slot ? slot.rotY : 0
+    }
 
     if (item.kind !== "rug") {
       const radius = Math.max(item.dimensions.width, item.dimensions.depth) * 0.42

@@ -1,6 +1,7 @@
 import { z } from "zod"
 import {
   proposalSchema,
+  type BoundingBox,
   type CatalogRecord,
   type DetectedObjectItem,
   type MatchedProduct,
@@ -86,11 +87,19 @@ const matchedProductStoredSchema = z.object({
   similarity: z.number(),
 })
 
+const boundingBoxStoredSchema = z.object({
+  x: z.number(),
+  y: z.number(),
+  width: z.number(),
+  height: z.number(),
+})
+
 const detectedObjectStoredSchema = z.object({
   id: z.string(),
   label: z.string(),
   category: z.string(),
   cropUrl: z.string(),
+  boundingBox: boundingBoxStoredSchema.optional(),
   matchedProducts: z.array(matchedProductStoredSchema),
 })
 
@@ -162,40 +171,126 @@ interface RoomSlotBlueprint {
   label: string
   category: string
   keywords: string[]
+  boundingBox: BoundingBox
 }
 
 function getRoomBlueprints(roomType: string): RoomSlotBlueprint[] {
   const lower = roomType.toLowerCase()
   if (lower.includes("bedroom")) {
     return [
-      { label: "Bed", category: "Seating", keywords: ["bed", "sofa", "seating", "lounge"] },
-      { label: "Side Table", category: "Tables", keywords: ["table", "nightstand", "console"] },
-      { label: "Vanity Desk", category: "Tables", keywords: ["desk", "vanity", "console", "dresser"] },
-      { label: "Lamp", category: "Lighting", keywords: ["lamp", "light", "lighting"] },
-      { label: "Decor", category: "Decor", keywords: ["rug", "decor", "vase", "mirror", "cabinet"] },
+      {
+        label: "Bed",
+        category: "Seating",
+        keywords: ["bed", "mattress", "headboard"],
+        boundingBox: { x: 0.3, y: 0.42, width: 0.4, height: 0.36 },
+      },
+      {
+        label: "Side Table",
+        category: "Tables",
+        keywords: ["table", "nightstand", "console"],
+        boundingBox: { x: 0.72, y: 0.52, width: 0.14, height: 0.18 },
+      },
+      {
+        label: "Vanity Desk",
+        category: "Tables",
+        keywords: ["desk", "vanity", "console", "dresser"],
+        boundingBox: { x: 0.08, y: 0.44, width: 0.2, height: 0.26 },
+      },
+      {
+        label: "Lamp",
+        category: "Lighting",
+        keywords: ["lamp", "light", "lighting"],
+        boundingBox: { x: 0.16, y: 0.36, width: 0.1, height: 0.24 },
+      },
+      {
+        label: "Decor",
+        category: "Decor",
+        keywords: ["rug", "decor", "vase", "mirror", "plant"],
+        boundingBox: { x: 0.84, y: 0.46, width: 0.12, height: 0.26 },
+      },
     ]
   }
   if (lower.includes("office")) {
     return [
-      { label: "Desk", category: "Tables", keywords: ["desk", "table", "work"] },
-      { label: "Chair", category: "Seating", keywords: ["chair", "armchair", "seating"] },
-      { label: "Lamp", category: "Lighting", keywords: ["lamp", "light", "lighting"] },
-      { label: "Storage", category: "Decor", keywords: ["console", "shelf", "cabinet", "decor"] },
+      {
+        label: "Desk",
+        category: "Tables",
+        keywords: ["desk", "table", "work"],
+        boundingBox: { x: 0.32, y: 0.44, width: 0.36, height: 0.24 },
+      },
+      {
+        label: "Chair",
+        category: "Seating",
+        keywords: ["chair", "armchair", "seating"],
+        boundingBox: { x: 0.42, y: 0.56, width: 0.16, height: 0.24 },
+      },
+      {
+        label: "Lamp",
+        category: "Lighting",
+        keywords: ["lamp", "light", "lighting"],
+        boundingBox: { x: 0.14, y: 0.35, width: 0.1, height: 0.32 },
+      },
+      {
+        label: "Storage",
+        category: "Decor",
+        keywords: ["console", "shelf", "cabinet", "decor"],
+        boundingBox: { x: 0.78, y: 0.4, width: 0.18, height: 0.34 },
+      },
     ]
   }
   if (lower.includes("kitchen")) {
     return [
-      { label: "Dining Table", category: "Tables", keywords: ["dining", "table"] },
-      { label: "Chair", category: "Seating", keywords: ["chair", "stool", "seating"] },
-      { label: "Lighting", category: "Lighting", keywords: ["lamp", "pendant", "light"] },
-      { label: "Decor", category: "Decor", keywords: ["decor", "vase", "console"] },
+      {
+        label: "Dining Table",
+        category: "Tables",
+        keywords: ["dining", "table"],
+        boundingBox: { x: 0.32, y: 0.48, width: 0.36, height: 0.26 },
+      },
+      {
+        label: "Chair",
+        category: "Seating",
+        keywords: ["chair", "stool", "seating"],
+        boundingBox: { x: 0.2, y: 0.54, width: 0.14, height: 0.22 },
+      },
+      {
+        label: "Lighting",
+        category: "Lighting",
+        keywords: ["lamp", "pendant", "light"],
+        boundingBox: { x: 0.44, y: 0.18, width: 0.12, height: 0.18 },
+      },
+      {
+        label: "Decor",
+        category: "Decor",
+        keywords: ["decor", "vase", "console"],
+        boundingBox: { x: 0.8, y: 0.45, width: 0.14, height: 0.26 },
+      },
     ]
   }
   return [
-    { label: "Sofa", category: "Seating", keywords: ["sofa", "lounge", "chair", "seating"] },
-    { label: "Coffee Table", category: "Tables", keywords: ["table", "coffee", "console"] },
-    { label: "Floor Lamp", category: "Lighting", keywords: ["lamp", "light", "lighting"] },
-    { label: "Area Rug", category: "Decor", keywords: ["rug", "decor", "vase"] },
+    {
+      label: "Sofa",
+      category: "Seating",
+      keywords: ["sofa", "lounge", "couch", "seating"],
+      boundingBox: { x: 0.26, y: 0.42, width: 0.46, height: 0.26 },
+    },
+    {
+      label: "Coffee Table",
+      category: "Tables",
+      keywords: ["table", "coffee", "console"],
+      boundingBox: { x: 0.36, y: 0.62, width: 0.28, height: 0.16 },
+    },
+    {
+      label: "Floor Lamp",
+      category: "Lighting",
+      keywords: ["lamp", "light", "lighting"],
+      boundingBox: { x: 0.12, y: 0.34, width: 0.1, height: 0.36 },
+    },
+    {
+      label: "Area Rug",
+      category: "Decor",
+      keywords: ["rug", "decor", "vase", "plant"],
+      boundingBox: { x: 0.8, y: 0.5, width: 0.14, height: 0.26 },
+    },
   ]
 }
 
@@ -337,6 +432,7 @@ export async function createLocalFallbackProject(input: {
       label: bp.label,
       category: bp.category,
       cropUrl: matchedProducts[0]?.imageUrl || imageDataUrl,
+      boundingBox: bp.boundingBox,
       matchedProducts,
     }
   })
