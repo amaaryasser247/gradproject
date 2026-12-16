@@ -13,6 +13,8 @@ const jwtPayloadSchema = z.looseObject({
   Role: z.union([z.string(), z.array(z.string())]).optional(),
   roles: z.union([z.string(), z.array(z.string())]).optional(),
   name: z.string().optional(),
+  fullName: z.string().optional(),
+  FullName: z.string().optional(),
   unique_name: z.string().optional(),
   given_name: z.string().optional(),
   email: z.string().optional(),
@@ -70,6 +72,8 @@ export function decodeJwt(token: string | null | undefined): DecodedJwtClaims | 
       claims.role ?? claims.Role ?? claims.roles ?? claims[ASPNET_ROLE_CLAIM]
     )
     const fullName =
+      claims.fullName ??
+      claims.FullName ??
       claims.name ??
       claims[ASPNET_NAME_CLAIM] ??
       claims.unique_name ??
