@@ -10,7 +10,6 @@ import {
   type DimensionsMeters,
   type FurnitureKind,
 } from "./furnitureBuilder"
-import type { AnalyzedRoomImage } from "./imageAnalyzer"
 
 export interface RoomSize {
   width: number
@@ -415,45 +414,6 @@ export function buildRoomEnclosure(
   }
 }
 
-export function buildPhotoReliefBackdrop(
-  analyzed: AnalyzedRoomImage,
-  roomSize: RoomSize
-): THREE.Mesh {
-  const segX = Math.max(1, analyzed.depthWidth - 1)
-  const segY = Math.max(1, analyzed.depthHeight - 1)
-  const geo = new THREE.PlaneGeometry(
-    roomSize.width - 0.04,
-    roomSize.height - 0.04,
-    segX,
-    segY
-  )
-
-  const posAttr = geo.attributes.position
-  if (posAttr) {
-    const count = posAttr.count
-    for (let i = 0; i < count; i++) {
-      const depth = analyzed.depthData[i] ?? 0
-      // Subtle 3D relief depth toward the room interior (+Z in north wall local space)
-      posAttr.setZ(i, depth * 0.55)
-    }
-    posAttr.needsUpdate = true
-  }
-  geo.computeVertexNormals()
-
-  const mat = new THREE.MeshStandardMaterial({
-    map: analyzed.texture,
-    roughness: 0.72,
-    metalness: 0.02,
-  })
-
-  const mesh = new THREE.Mesh(geo, mat)
-  mesh.name = "photo-relief-backdrop"
-  // North wall has thickness 0.12 so its inward face sits at local z = +0.06
-  mesh.position.set(0, roomSize.height * 0.5, 0.085)
-  mesh.receiveShadow = true
-  return mesh
-}
-
 const _toCamera = new THREE.Vector3()
 
 export function updateWallCutaway(
@@ -595,7 +555,7 @@ export function resolveSceneItems(
       similarity: 1,
     }
     const kind = inferFurnitureKind(
-      topMatch ? `${item.category} ${topMatch.category}` : item.category,
+      `${item.label} ${item.category} ${topMatch?.category ?? ""}`,
       product.name
     )
     const dimensions = parseDimensionsMeters(product.dimensions, kind)

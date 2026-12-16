@@ -29,10 +29,12 @@ import {
 } from "@/utils/room3d/furnitureBuilder"
 import {
   analyzeUploadedRoomImage,
+  buildImmersivePhotoRoomMesh,
+  buildPhotoHotspotPins,
+  updatePhotoRoomDepth,
   type AnalyzedRoomImage,
 } from "@/utils/room3d/imageAnalyzer"
 import {
-  buildPhotoReliefBackdrop,
   buildRoomEnclosure,
   buildRoomLighting,
   clampToRoomBounds,
@@ -127,6 +129,8 @@ export default function Room3DViewer({
     sourceImageUrl ? "photo" : "studio"
   )
   const [hasPhotoBackdrop, setHasPhotoBackdrop] = useState(false)
+  const [deepDepth, setDeepDepth] = useState(false)
+  const [showPins, setShowPins] = useState(true)
   const [wallTone, setWallTone] = useState<WallToneId>("cream")
   const [floorTone, setFloorTone] = useState<FloorToneId>("oak")
   const [showMaterials, setShowMaterials] = useState(false)
@@ -136,14 +140,19 @@ export default function Room3DViewer({
   const [isDraggingItem, setIsDraggingItem] = useState(false)
 
   // Three.js mutable refs (live across prop updates without recreating renderer)
+  const sceneRef = useRef<THREE.Scene | null>(null)
   const enclosureRef = useRef<RoomEnclosure | null>(null)
   const cameraRef = useRef<THREE.PerspectiveCamera | null>(null)
   const controlsRef = useRef<OrbitControls | null>(null)
   const furnitureRootRef = useRef<THREE.Group | null>(null)
   const furnitureMapRef = useRef<Map<string, ManagedFurniture>>(new Map())
+  const photoStageRef = useRef<THREE.Group | null>(null)
   const photoMeshRef = useRef<THREE.Mesh | null>(null)
+  const photoPinsRef = useRef<THREE.Group | null>(null)
   const analyzedPhotoRef = useRef<AnalyzedRoomImage | null>(null)
   const sceneStyleRef = useRef<"photo" | "studio">(sceneStyle)
+  const deepDepthRef = useRef(deepDepth)
+  const showPinsRef = useRef(showPins)
   const customTransformsRef = useRef<
     Map<string, { x: number; z: number; rotY: number }>
   >(new Map())
@@ -241,7 +250,70 @@ export default function Room3DViewer({
     }
   }, [])
 
+  const configureSceneMode = useCallback((mode: "photo" | "studio") => {
+    const scene = sceneRef.current
+    const enclosure = enclosureRef.current
+    const furnitureRoot = furnitureRootRef.current
+    const photoStage = photoStageRef.current
+    const selectionRing = selectionRingRef.current
+    const camera = cameraRef.current
+    const controls = controlsRef.current
+    if (!scene || !enclosure || !furnitureRoot || !photoStage || !camera || !controls) {
+      return
+    }
+
+    const usePhoto = mode === "photo" && Boolean(photoMeshRef.current)
+    cameraGoalRef.current = null
+
+    if (usePhoto) {
+      scene.background = new THREE.Color(0x161412)
+      enclosure.roomGroup.visible = false
+      furnitureRoot.visible = false
+      if (selectionRing) selectionRing.visible = false
+      photoStage.visible = true
+
+      camera.fov = 48
+      camera.position.set(0, 0, 0.01)
+      camera.updateProjectionMatrix()
+
+      controls.target.set(0, -0.02, -2.55)
+      controls.minAzimuthAngle = -0.32
+      controls.maxAzimuthAngle = 0.32
+      controls.minPolarAngle = Math.PI / 2 - 0.16
+      controls.maxPolarAngle = Math.PI / 2 + 0.16
+      controls.minDistance = 1.45
+      controls.maxDistance = 2.62
+      controls.enablePan = false
+      controls.update()
+    } else {
+      scene.background = new THREE.Color(0xf4f1ec)
+      enclosure.roomGroup.visible = true
+      furnitureRoot.visible = true
+      photoStage.visible = false
+
+      camera.fov = 46
+      camera.updateProjectionMatrix()
+
+      controls.minAzimuthAngle = -Infinity
+      controls.maxAzimuthAngle = Infinity
+      controls.minPolarAngle = 0.08
+      controls.maxPolarAngle = Math.PI / 2 - 0.03
+      controls.minDistance = 0.75
+      controls.maxDistance = 12
+      controls.enablePan = true
+
+      const preset = getCameraPreset(activePresetRef.current, enclosure.roomSize)
+      camera.position.copy(preset.position)
+      controls.target.copy(preset.target)
+      controls.update()
+    }
+  }, [])
+
   const handleResetView = useCallback(() => {
+    if (sceneStyleRef.current === "photo" && photoMeshRef.current) {
+      configureSceneMode("photo")
+      return
+    }
     customTransformsRef.current.clear()
     for (const entry of furnitureMapRef.current.values()) {
       entry.group.position.set(entry.defaultPos.x, 0, entry.defaultPos.z)
@@ -249,7 +321,7 @@ export default function Room3DViewer({
     }
     syncSelectionRing(selectedIdRef.current)
     moveToCameraPreset("corner")
-  }, [moveToCameraPreset, syncSelectionRing])
+  }, [configureSceneMode, moveToCameraPreset, syncSelectionRing])
 
   const handleRotateSelected = useCallback(() => {
     const id = selectedIdRef.current
@@ -340,6 +412,7 @@ export default function Room3DViewer({
 
     const scene = new THREE.Scene()
     scene.background = new THREE.Color(0xf4f1ec)
+    sceneRef.current = scene
 
     const camera = new THREE.PerspectiveCamera(46, initialW / initialH, 0.1, 45)
     cameraRef.current = camera
@@ -357,6 +430,12 @@ export default function Room3DViewer({
     furnitureRoot.name = "furniture-root"
     furnitureRootRef.current = furnitureRoot
     scene.add(furnitureRoot)
+
+    const photoStage = new THREE.Group()
+    photoStage.name = "photo-stage"
+    photoStage.visible = false
+    photoStageRef.current = photoStage
+    scene.add(photoStage)
 
     // Selection indicator ring on the floor
     const ringGeo = new THREE.RingGeometry(0.92, 1.0, 48)
@@ -413,7 +492,14 @@ export default function Room3DViewer({
 
     const pickFurniture = (): THREE.Group | null => {
       raycaster.setFromCamera(pointerNdc, camera)
-      const hits = raycaster.intersectObjects(furnitureRoot.children, true)
+      const isPhoto = sceneStyleRef.current === "photo" && photoStage.visible
+      const targets = isPhoto
+        ? photoPinsRef.current && photoPinsRef.current.visible
+          ? photoPinsRef.current.children
+          : []
+        : furnitureRoot.children
+      if (targets.length === 0) return null
+      const hits = raycaster.intersectObjects(targets, true)
       for (const hit of hits) {
         const root = findFurnitureRoot(hit.object)
         if (root) return root
@@ -443,6 +529,11 @@ export default function Room3DViewer({
       if (hitGroup) {
         const id = hitGroup.userData.furnitureId as string
         applySelection(id)
+
+        // Photo hotspot pins are clickable only (dragging always orbits the 3D room)
+        if (hitGroup.userData.isPhotoPin) {
+          return
+        }
 
         raycaster.setFromCamera(pointerNdc, camera)
         if (raycaster.ray.intersectPlane(floorPlane, planeHit)) {
@@ -604,12 +695,19 @@ export default function Room3DViewer({
       }
 
       controls.update()
-      updateWallCutaway(
-        enclosure.wallEntries,
-        enclosure.ceilingMesh,
-        camera,
-        activePresetRef.current === "top"
-      )
+      if (enclosure.roomGroup.visible) {
+        updateWallCutaway(
+          enclosure.wallEntries,
+          enclosure.ceilingMesh,
+          camera,
+          activePresetRef.current === "top"
+        )
+      }
+      if (photoPinsRef.current && photoStage.visible) {
+        for (const pin of photoPinsRef.current.children) {
+          pin.lookAt(camera.position)
+        }
+      }
       renderer.render(scene, camera)
     }
     animate()
@@ -627,12 +725,15 @@ export default function Room3DViewer({
       controls.dispose()
       disposeObject3D(scene)
       managedMap.clear()
+      sceneRef.current = null
       enclosureRef.current = null
       cameraRef.current = null
       controlsRef.current = null
       furnitureRootRef.current = null
       selectionRingRef.current = null
+      photoStageRef.current = null
       photoMeshRef.current = null
+      photoPinsRef.current = null
       analyzedPhotoRef.current = null
       renderer.dispose()
       if (renderer.domElement.parentNode === mount) {
@@ -641,7 +742,7 @@ export default function Room3DViewer({
     }
   }, [roomType, webglError, applySelection, syncSelectionRing])
 
-  // Load the user's uploaded photo as a 2.5D depth-displaced backdrop & match room colors
+  // Load the user's uploaded photo as an immersive camera-projected 3D room mesh
   useEffect(() => {
     if (webglError || !sourceImageUrl) return
     let cancelled = false
@@ -651,31 +752,29 @@ export default function Room3DViewer({
         analyzed?.texture.dispose()
         return
       }
-      const enclosure = enclosureRef.current
-      if (!analyzed || !enclosure) {
+      const photoStage = photoStageRef.current
+      if (!analyzed || !photoStage) {
         analyzed?.texture.dispose()
         setHasPhotoBackdrop(false)
         return
       }
 
       if (photoMeshRef.current) {
-        photoMeshRef.current.parent?.remove(photoMeshRef.current)
+        photoStage.remove(photoMeshRef.current)
         disposeObject3D(photoMeshRef.current)
         photoMeshRef.current = null
       }
 
-      const photoMesh = buildPhotoReliefBackdrop(analyzed, enclosure.roomSize)
-      photoMesh.visible = sceneStyleRef.current === "photo"
-      enclosure.northWallGroup.add(photoMesh)
+      const photoMesh = buildImmersivePhotoRoomMesh(
+        analyzed,
+        deepDepthRef.current ? 1.7 : 1.0
+      )
+      photoStage.add(photoMesh)
 
       photoMeshRef.current = photoMesh
       analyzedPhotoRef.current = analyzed
       setHasPhotoBackdrop(true)
-
-      if (sceneStyleRef.current === "photo") {
-        enclosure.setCustomWallColor(analyzed.wallColor)
-        enclosure.setCustomFloorTint(analyzed.floorColor)
-      }
+      configureSceneMode(sceneStyleRef.current)
     })
 
     return () => {
@@ -687,28 +786,31 @@ export default function Room3DViewer({
       }
       analyzedPhotoRef.current = null
     }
-  }, [sourceImageUrl, roomType, webglError])
+  }, [sourceImageUrl, roomType, webglError, configureSceneMode])
 
-  // Toggle between Uploaded Photo 3D backdrop and Clean Studio room
+  // Toggle between Immersive Photo 3D Room and Studio 3D Floor Plan
   useEffect(() => {
     sceneStyleRef.current = sceneStyle
-    const photoMesh = photoMeshRef.current
+    configureSceneMode(sceneStyle)
+  }, [sceneStyle, configureSceneMode])
+
+  // Live update 3D depth relief intensity in Photo 3D mode
+  useEffect(() => {
+    deepDepthRef.current = deepDepth
+    const mesh = photoMeshRef.current
     const analyzed = analyzedPhotoRef.current
-    const enclosure = enclosureRef.current
-
-    if (photoMesh) {
-      photoMesh.visible = sceneStyle === "photo"
+    if (mesh && analyzed) {
+      updatePhotoRoomDepth(mesh, analyzed, deepDepth ? 1.7 : 1.0)
     }
-    if (!enclosure) return
+  }, [deepDepth])
 
-    if (sceneStyle === "photo" && analyzed) {
-      enclosure.setCustomWallColor(analyzed.wallColor)
-      enclosure.setCustomFloorTint(analyzed.floorColor)
-    } else {
-      enclosure.updateWallTone(wallToneRef.current)
-      enclosure.updateFloorTone(floorToneRef.current)
+  // Toggle visibility of floating 3D product pins in Photo 3D mode
+  useEffect(() => {
+    showPinsRef.current = showPins
+    if (photoPinsRef.current) {
+      photoPinsRef.current.visible = showPins
     }
-  }, [sceneStyle])
+  }, [showPins])
 
   // Live Sync: update wall tone without recreating renderer
   useEffect(() => {
@@ -766,7 +868,8 @@ export default function Room3DViewer({
       const { group, meta } = buildFurnitureModel(
         spec.product,
         spec.instanceId,
-        spec.isPreviewOnly
+        spec.isPreviewOnly,
+        spec.kind
       )
       const custom = customTransformsRef.current.get(spec.instanceId)
       if (custom) {
@@ -787,6 +890,20 @@ export default function Room3DViewer({
     }
 
     syncSelectionRing(selectedIdRef.current)
+
+    // Keep floating 3D hotspot pins in Photo 3D mode synced with detected/selected items
+    const photoStage = photoStageRef.current
+    if (photoStage) {
+      if (photoPinsRef.current) {
+        photoStage.remove(photoPinsRef.current)
+        disposeObject3D(photoPinsRef.current)
+        photoPinsRef.current = null
+      }
+      const nextPins = buildPhotoHotspotPins(sceneItems, roomType)
+      nextPins.visible = showPinsRef.current
+      photoStage.add(nextPins)
+      photoPinsRef.current = nextPins
+    }
   }, [roomType, sceneItems, syncSelectionRing])
 
   if (webglError) {
@@ -817,35 +934,69 @@ export default function Room3DViewer({
       {/* WebGL Canvas Mount */}
       <div ref={mountRef} className="w-full h-full" />
 
-      {/* Top-Left Camera Presets Toolbar */}
+      {/* Top-Left Camera / Photo 3D Controls Toolbar */}
       <div className="absolute top-3 left-3 z-20 flex flex-wrap items-center gap-1.5 rounded-full bg-card/90 backdrop-blur-md border border-border/80 p-1.5 shadow-sm">
-        <PresetButton
-          active={activePreset === "inside"}
-          onClick={() => moveToCameraPreset("inside")}
-          icon={<Compass size={14} aria-hidden="true" />}
-          label="Inside View"
-        />
-        <PresetButton
-          active={activePreset === "corner"}
-          onClick={() => moveToCameraPreset("corner")}
-          icon={<Box size={14} aria-hidden="true" />}
-          label="Corner View"
-        />
-        <PresetButton
-          active={activePreset === "top"}
-          onClick={() => moveToCameraPreset("top")}
-          icon={<Grid2x2 size={14} aria-hidden="true" />}
-          label="Top-Down"
-        />
-        <button
-          type="button"
-          onClick={handleResetView}
-          className="inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold text-muted-foreground hover:bg-muted hover:text-foreground transition"
-          title="Reset camera and furniture layout"
-        >
-          <RotateCcw size={13} aria-hidden="true" />
-          <span className="hidden sm:inline">Reset</span>
-        </button>
+        {hasPhotoBackdrop && sceneStyle === "photo" ? (
+          <>
+            <PresetButton
+              active={!deepDepth}
+              onClick={() => setDeepDepth(false)}
+              icon={<Compass size={14} aria-hidden="true" />}
+              label="Natural 3D"
+            />
+            <PresetButton
+              active={deepDepth}
+              onClick={() => setDeepDepth(true)}
+              icon={<Box size={14} aria-hidden="true" />}
+              label="Deep 3D"
+            />
+            <PresetButton
+              active={showPins}
+              onClick={() => setShowPins((prev) => !prev)}
+              icon={<Eye size={14} aria-hidden="true" />}
+              label="Product Pins"
+            />
+            <button
+              type="button"
+              onClick={handleResetView}
+              className="inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold text-muted-foreground hover:bg-muted hover:text-foreground transition"
+              title="Reset camera angle"
+            >
+              <RotateCcw size={13} aria-hidden="true" />
+              <span className="hidden sm:inline">Reset</span>
+            </button>
+          </>
+        ) : (
+          <>
+            <PresetButton
+              active={activePreset === "inside"}
+              onClick={() => moveToCameraPreset("inside")}
+              icon={<Compass size={14} aria-hidden="true" />}
+              label="Inside View"
+            />
+            <PresetButton
+              active={activePreset === "corner"}
+              onClick={() => moveToCameraPreset("corner")}
+              icon={<Box size={14} aria-hidden="true" />}
+              label="Corner View"
+            />
+            <PresetButton
+              active={activePreset === "top"}
+              onClick={() => moveToCameraPreset("top")}
+              icon={<Grid2x2 size={14} aria-hidden="true" />}
+              label="Top-Down"
+            />
+            <button
+              type="button"
+              onClick={handleResetView}
+              className="inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold text-muted-foreground hover:bg-muted hover:text-foreground transition"
+              title="Reset camera and furniture layout"
+            >
+              <RotateCcw size={13} aria-hidden="true" />
+              <span className="hidden sm:inline">Reset</span>
+            </button>
+          </>
+        )}
       </div>
 
       {/* Top-Right Photo Mode, Materials & Fullscreen Controls */}
@@ -865,10 +1016,10 @@ export default function Room3DViewer({
                   ? "bg-accent text-white shadow-xs"
                   : "text-muted-foreground hover:text-foreground"
               }`}
-              title="Project your uploaded photo with 3D depth"
+              title="Walk inside your uploaded room in 3D"
             >
               <ImageIcon size={12} aria-hidden="true" />
-              <span className="hidden md:inline">Your Photo</span>
+              <span className="hidden md:inline">Your Room 3D</span>
             </button>
             <button
               type="button"
@@ -879,14 +1030,15 @@ export default function Room3DViewer({
                   ? "bg-accent text-white shadow-xs"
                   : "text-muted-foreground hover:text-foreground"
               }`}
-              title="Clean architectural 3D studio"
+              title="Architectural 3D floor plan with draggable furniture"
             >
               <Box size={12} aria-hidden="true" />
-              <span className="hidden md:inline">Studio</span>
+              <span className="hidden md:inline">3D Floor Plan</span>
             </button>
           </div>
         )}
 
+        {(!hasPhotoBackdrop || sceneStyle === "studio") && (
         <div className="relative">
           <button
             type="button"
@@ -958,6 +1110,7 @@ export default function Room3DViewer({
             </div>
           )}
         </div>
+        )}
 
         <button
           type="button"
@@ -974,9 +1127,7 @@ export default function Room3DViewer({
       <div className="pointer-events-none absolute bottom-3 left-3 z-10 hidden sm:flex items-center gap-2 rounded-full bg-card/85 backdrop-blur-md border border-border/80 px-3.5 py-1.5 text-[11px] font-medium text-muted-foreground shadow-xs">
         <span className="w-2 h-2 rounded-full bg-accent" />
         {hasPhotoBackdrop && sceneStyle === "photo"
-          ? isShowingPreview
-            ? `Your room in 3D · Previewing ${sceneItems.length} detected items`
-            : `Your room in 3D · ${sceneItems.length} selected ${sceneItems.length === 1 ? "piece" : "pieces"} placed`
+          ? "Drag to look around inside your 3D room · Scroll to step closer · Click pins for prices"
           : isShowingPreview
             ? `Previewing ${sceneItems.length} detected items · Select products below to customize`
             : `${sceneItems.length} selected ${sceneItems.length === 1 ? "piece" : "pieces"} placed · Drag to move, orbit to inspect`}
@@ -1015,23 +1166,27 @@ export default function Room3DViewer({
 
           <div className="h-6 w-px bg-border" />
 
-          <button
-            type="button"
-            onClick={handleRotateSelected}
-            className="inline-flex items-center gap-1 rounded-full bg-muted hover:bg-accent hover:text-white text-foreground px-3 py-1.5 text-xs font-semibold transition"
-            title="Rotate 45 degrees"
-          >
-            <RotateCw size={13} aria-hidden="true" />
-            <span>45°</span>
-          </button>
+          {(!hasPhotoBackdrop || sceneStyle === "studio") && (
+            <>
+              <button
+                type="button"
+                onClick={handleRotateSelected}
+                className="inline-flex items-center gap-1 rounded-full bg-muted hover:bg-accent hover:text-white text-foreground px-3 py-1.5 text-xs font-semibold transition"
+                title="Rotate 45 degrees"
+              >
+                <RotateCw size={13} aria-hidden="true" />
+                <span>45°</span>
+              </button>
 
-          <span
-            className="hidden md:inline-flex items-center gap-1 text-[11px] text-muted-foreground px-1.5"
-            title="Drag item directly on the room floor"
-          >
-            <Move size={12} aria-hidden="true" />
-            Drag
-          </span>
+              <span
+                className="hidden md:inline-flex items-center gap-1 text-[11px] text-muted-foreground px-1.5"
+                title="Drag item directly on the room floor"
+              >
+                <Move size={12} aria-hidden="true" />
+                Drag
+              </span>
+            </>
+          )}
 
           <button
             type="button"

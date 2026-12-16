@@ -104,25 +104,25 @@ export function inferFurnitureKind(
 ): FurnitureKind {
   const text = `${category ?? ""} ${name ?? ""}`.toLowerCase()
 
-  if (/\b(sofa|couch|sectional|loveseat|settee)\b/.test(text)) return "sofa"
-  if (/\b(bed|mattress|bunk|cot)\b/.test(text)) return "bed"
-  if (/\b(desk|workstation|study table)\b/.test(text)) return "desk"
-  if (/\b(lamp|lighting|chandelier|sconce|pendant|lantern)\b/.test(text)) {
+  if (/\b(sofas?|couch|sectional|loveseat|settee)\b/.test(text)) return "sofa"
+  if (/\b(beds?|mattress|bunk|cot)\b/.test(text)) return "bed"
+  if (/\b(desks?|workstation|study table)\b/.test(text)) return "desk"
+  if (/\b(lamps?|lighting|chandelier|sconce|pendant|lantern)\b/.test(text)) {
     return "lamp"
   }
-  if (/\b(rug|carpet|mat|runner)\b/.test(text)) return "rug"
+  if (/\b(rugs?|carpets?|mat|runner)\b/.test(text)) return "rug"
   if (
-    /\b(console|cabinet|shelf|bookshelf|bookcase|wardrobe|dresser|sideboard|credenza|tv unit|media|storage|drawer)\b/.test(
+    /\b(consoles?|cabinets?|shel(f|ves)|bookshel(f|ves)|bookcase|wardrobe|dresser|sideboard|credenza|tv unit|media|storage|drawers?)\b/.test(
       text
     )
   ) {
     return "storage"
   }
-  if (/\b(table|nightstand|island)\b/.test(text)) return "table"
-  if (/\b(chair|armchair|stool|pouf|ottoman|bench|recliner|seating)\b/.test(text)) {
+  if (/\b(tables?|nightstands?|island)\b/.test(text)) return "table"
+  if (/\b(chairs?|armchairs?|stools?|pouf|ottoman|bench|recliner|seating)\b/.test(text)) {
     return "chair"
   }
-  if (/\b(vase|plant|mirror|decor|artwork|frame|planter)\b/.test(text)) {
+  if (/\b(vases?|plants?|mirrors?|decor|artwork|frames?|planter)\b/.test(text)) {
     return "decor"
   }
 
@@ -909,9 +909,10 @@ function buildFallback(
 export function buildFurnitureModel(
   product: MatchedProduct,
   instanceId: string,
-  isPreviewOnly = false
+  isPreviewOnly = false,
+  overrideKind?: FurnitureKind
 ): { group: THREE.Group; meta: FurnitureMetadata } {
-  const kind = inferFurnitureKind(product.category, product.name)
+  const kind = overrideKind ?? inferFurnitureKind(product.category, product.name)
   const dimensions = parseDimensionsMeters(product.dimensions, kind)
   const seed = hashString(`${product.id}-${product.name}`)
   const palette = createMaterialPalette(product.material, kind, seed)
