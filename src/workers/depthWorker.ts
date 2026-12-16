@@ -45,6 +45,21 @@ const MODEL_ID = "onnx-community/depth-anything-v2-small"
 
 let pipelinePromise: Promise<DepthPipelineFn> | null = null
 
+async function pickDevice(): Promise<"webgpu" | "wasm"> {
+  try {
+    const nav = navigator as unknown as {
+      gpu?: { requestAdapter?: () => Promise<unknown> }
+    }
+    if (nav?.gpu?.requestAdapter) {
+      const adapter = await nav.gpu.requestAdapter()
+      if (adapter) return "webgpu"
+    }
+  } catch {
+    // WebGPU unavailable -> fall back cleanly to WASM
+  }
+  return "wasm"
+}
+
 async function getDepthPipeline(requestId: number): Promise<DepthPipelineFn> {
   if (pipelinePromise) return pipelinePromise
 
@@ -61,29 +76,27 @@ async function getDepthPipeline(requestId: number): Promise<DepthPipelineFn> {
     })
   }
 
-  const hasWebGPU =
-    typeof navigator !== "undefined" &&
-    "gpu" in navigator &&
-    Boolean((navigator as unknown as { gpu?: unknown }).gpu)
-
   pipelinePromise = (async () => {
-    const loadWithDevice = async (device: "webgpu" | "wasm") => {
-      const pipe = await pipeline("depth-estimation", MODEL_ID, {
-        dtype: "q8",
-        device,
-        progress_callback: onProgress,
-      })
-      return pipe as unknown as DepthPipelineFn
-    }
-
-    if (hasWebGPU) {
+    const preferred = await pickDevice()
+    if (preferred === "webgpu") {
       try {
-        return await loadWithDevice("webgpu")
+        const pipe = await pipeline("depth-estimation", MODEL_ID, {
+          dtype: "q8",
+          device: "webgpu",
+          progress_callback: onProgress,
+        })
+        return pipe as unknown as DepthPipelineFn
       } catch {
-        // Fall back cleanly to WASM if WebGPU adapter fails
+        // Fall back to WASM if WebGPU session creation fails
       }
     }
-    return loadWithDevice("wasm")
+
+    const pipe = await pipeline("depth-estimation", MODEL_ID, {
+      dtype: "q8",
+      device: "wasm",
+      progress_callback: onProgress,
+    })
+    return pipe as unknown as DepthPipelineFn
   })()
 
   try {
@@ -99,7 +112,6 @@ function normalizeDepthOutput(raw: DepthOutputShape): {
   width: number
   height: number
 } {
-  // Prefer 32-bit float predicted_depth tensor for silky-smooth 3D geometry
   if (raw.predicted_depth && raw.predicted_depth.dims.length >= 2) {
     const dims = raw.predicted_depth.dims
     const height = dims[dims.length - 2] ?? 1

@@ -684,12 +684,21 @@ export function resolveSceneItems(
     }
   }
 
-  // Ensure every room type always has its core architectural furniture pieces
-  // (e.g., a Bedroom always has a Bed + twin Nightstands + Vanity + Lamp + Plant)
-  // even if the backend returned sparse detections or only 1 product is checked.
+  // Determine the true room category from BOTH roomType and detected items so
+  // we NEVER mix a Sofa/Coffee Table into a Bedroom or a Bed into a Living Room.
+  const hasBed = specs.some((s) => s.kind === "bed")
+  const hasDeskOnly =
+    specs.some((s) => s.kind === "desk") && !hasBed && !specs.some((s) => s.kind === "sofa")
   const lower = (roomType ?? "").toLowerCase()
+  const effectiveRoom =
+    lower.includes("bedroom") || hasBed
+      ? "bedroom"
+      : lower.includes("office") || hasDeskOnly
+        ? "office"
+        : "living"
+
   const requiredKinds: Array<{ kind: FurnitureKind; label: string; count: number }> =
-    lower.includes("bedroom")
+    effectiveRoom === "bedroom"
       ? [
           { kind: "bed", label: "Luxury Platform Bed", count: 1 },
           { kind: "table", label: "Bedside Nightstand", count: 2 },
@@ -697,7 +706,7 @@ export function resolveSceneItems(
           { kind: "lamp", label: "Ambient Floor Lamp", count: 1 },
           { kind: "decor", label: "Indoor Plant", count: 1 },
         ]
-      : lower.includes("office")
+      : effectiveRoom === "office"
         ? [
             { kind: "desk", label: "Executive Desk", count: 1 },
             { kind: "chair", label: "Ergonomic Chair", count: 1 },
@@ -718,8 +727,7 @@ export function resolveSceneItems(
     const existingCount = specs.filter((s) => s.kind === req.kind).length
     for (let i = existingCount; i < req.count; i++) {
       const dims = parseDimensionsMeters(undefined, req.kind)
-      // Keep nightstands compact
-      if (lower.includes("bedroom") && req.kind === "table") {
+      if (effectiveRoom === "bedroom" && req.kind === "table") {
         dims.width = 0.56
         dims.depth = 0.46
         dims.height = 0.52

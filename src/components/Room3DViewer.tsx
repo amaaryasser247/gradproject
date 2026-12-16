@@ -238,7 +238,7 @@ export default function Room3DViewer({
       controls.update()
     } else {
       scene.background = new THREE.Color(
-        lightingMoodRef.current === "warm" ? 0x1d1916 : 0xf2eee8
+        lightingMoodRef.current === "warm" ? 0xe7e0d6 : 0xf4f1ec
       )
       enclosure.roomGroup.visible = true
       furnitureRoot.visible = true
@@ -898,7 +898,7 @@ export default function Room3DViewer({
     lightingRigRef.current?.setMood(lightingMood)
     if (sceneRef.current && viewerModeRef.current === "floor-plan") {
       sceneRef.current.background = new THREE.Color(
-        lightingMood === "warm" ? 0x1d1916 : 0xf2eee8
+        lightingMood === "warm" ? 0xe7e0d6 : 0xf4f1ec
       )
     }
   }, [lightingMood])
