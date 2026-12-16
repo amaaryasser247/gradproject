@@ -130,6 +130,7 @@ function getRoomBlueprints(roomType: string): RoomSlotBlueprint[] {
     return [
       { label: "Bed", category: "Seating", keywords: ["bed", "sofa", "seating", "lounge"] },
       { label: "Side Table", category: "Tables", keywords: ["table", "nightstand", "console"] },
+      { label: "Vanity Desk", category: "Tables", keywords: ["desk", "vanity", "console", "dresser"] },
       { label: "Lamp", category: "Lighting", keywords: ["lamp", "light", "lighting"] },
       { label: "Decor", category: "Decor", keywords: ["rug", "decor", "vase", "mirror", "cabinet"] },
     ]

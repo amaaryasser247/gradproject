@@ -1,5 +1,11 @@
 import * as THREE from "three"
+import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js"
 import type { MatchedProduct } from "@/schemas/api"
+import {
+  createFabricTexture,
+  createMarbleTexture,
+  createWovenRugTexture,
+} from "./textures"
 
 export type FurnitureKind =
   | "sofa"
@@ -28,15 +34,15 @@ export interface FurnitureMetadata {
 }
 
 const DEFAULT_DIMENSIONS: Record<FurnitureKind, DimensionsMeters> = {
-  sofa: { width: 2.1, depth: 0.92, height: 0.84 },
-  chair: { width: 0.78, depth: 0.8, height: 0.84 },
-  table: { width: 1.15, depth: 0.65, height: 0.46 },
-  desk: { width: 1.4, depth: 0.7, height: 0.76 },
-  bed: { width: 1.8, depth: 2.05, height: 1.05 },
-  lamp: { width: 0.42, depth: 0.42, height: 1.68 },
-  rug: { width: 2.4, depth: 1.7, height: 0.018 },
-  storage: { width: 1.55, depth: 0.44, height: 0.72 },
-  decor: { width: 0.42, depth: 0.42, height: 0.75 },
+  sofa: { width: 2.2, depth: 0.96, height: 0.84 },
+  chair: { width: 0.8, depth: 0.82, height: 0.82 },
+  table: { width: 1.18, depth: 0.68, height: 0.44 },
+  desk: { width: 1.38, depth: 0.58, height: 0.76 },
+  bed: { width: 1.95, depth: 2.15, height: 1.18 },
+  lamp: { width: 0.42, depth: 0.42, height: 1.65 },
+  rug: { width: 2.8, depth: 2.1, height: 0.018 },
+  storage: { width: 1.55, depth: 0.45, height: 0.74 },
+  decor: { width: 0.55, depth: 0.55, height: 1.35 },
   fallback: { width: 0.75, depth: 0.75, height: 0.75 },
 }
 
@@ -45,44 +51,44 @@ const DIMENSION_BOUNDS: Record<
   { min: DimensionsMeters; max: DimensionsMeters }
 > = {
   sofa: {
-    min: { width: 1.3, depth: 0.72, height: 0.68 },
+    min: { width: 1.4, depth: 0.76, height: 0.68 },
     max: { width: 2.8, depth: 1.15, height: 1.05 },
   },
   chair: {
-    min: { width: 0.48, depth: 0.48, height: 0.68 },
-    max: { width: 1.1, depth: 1.05, height: 1.1 },
+    min: { width: 0.52, depth: 0.52, height: 0.68 },
+    max: { width: 1.05, depth: 1.0, height: 1.05 },
   },
   table: {
-    min: { width: 0.45, depth: 0.45, height: 0.36 },
-    max: { width: 2.1, depth: 1.2, height: 0.85 },
+    min: { width: 0.48, depth: 0.42, height: 0.36 },
+    max: { width: 2.0, depth: 1.15, height: 0.82 },
   },
   desk: {
-    min: { width: 0.95, depth: 0.52, height: 0.68 },
-    max: { width: 1.9, depth: 0.95, height: 0.86 },
+    min: { width: 0.95, depth: 0.48, height: 0.68 },
+    max: { width: 1.85, depth: 0.85, height: 0.84 },
   },
   bed: {
-    min: { width: 1.1, depth: 1.85, height: 0.8 },
-    max: { width: 2.2, depth: 2.25, height: 1.35 },
+    min: { width: 1.5, depth: 1.95, height: 0.95 },
+    max: { width: 2.3, depth: 2.3, height: 1.45 },
   },
   lamp: {
-    min: { width: 0.24, depth: 0.24, height: 0.45 },
-    max: { width: 0.65, depth: 0.65, height: 2.05 },
+    min: { width: 0.26, depth: 0.26, height: 0.48 },
+    max: { width: 0.62, depth: 0.62, height: 2.0 },
   },
   rug: {
-    min: { width: 1.2, depth: 0.9, height: 0.012 },
-    max: { width: 3.4, depth: 2.6, height: 0.025 },
+    min: { width: 1.4, depth: 1.0, height: 0.014 },
+    max: { width: 3.6, depth: 2.8, height: 0.024 },
   },
   storage: {
-    min: { width: 0.65, depth: 0.32, height: 0.48 },
-    max: { width: 2.2, depth: 0.65, height: 1.8 },
+    min: { width: 0.65, depth: 0.34, height: 0.5 },
+    max: { width: 2.2, depth: 0.62, height: 1.65 },
   },
   decor: {
-    min: { width: 0.25, depth: 0.25, height: 0.35 },
-    max: { width: 0.75, depth: 0.75, height: 1.4 },
+    min: { width: 0.35, depth: 0.35, height: 0.75 },
+    max: { width: 0.85, depth: 0.85, height: 1.85 },
   },
   fallback: {
-    min: { width: 0.4, depth: 0.4, height: 0.4 },
-    max: { width: 1.4, depth: 1.2, height: 1.4 },
+    min: { width: 0.45, depth: 0.45, height: 0.45 },
+    max: { width: 1.3, depth: 1.1, height: 1.3 },
   },
 }
 
@@ -106,7 +112,9 @@ export function inferFurnitureKind(
 
   if (/\b(sofas?|couch|sectional|loveseat|settee)\b/.test(text)) return "sofa"
   if (/\b(beds?|mattress|bunk|cot)\b/.test(text)) return "bed"
-  if (/\b(desks?|workstation|study table)\b/.test(text)) return "desk"
+  if (/\b(desks?|vanity|dressing|workstation|study table)\b/.test(text)) {
+    return "desk"
+  }
   if (/\b(lamps?|lighting|chandelier|sconce|pendant|lantern)\b/.test(text)) {
     return "lamp"
   }
@@ -119,7 +127,11 @@ export function inferFurnitureKind(
     return "storage"
   }
   if (/\b(tables?|nightstands?|island)\b/.test(text)) return "table"
-  if (/\b(chairs?|armchairs?|stools?|pouf|ottoman|bench|recliner|seating)\b/.test(text)) {
+  if (
+    /\b(chairs?|armchairs?|stools?|pouf|ottoman|bench|recliner|seating)\b/.test(
+      text
+    )
+  ) {
     return "chair"
   }
   if (/\b(vases?|plants?|mirrors?|decor|artwork|frames?|planter)\b/.test(text)) {
@@ -146,321 +158,475 @@ export function parseDimensionsMeters(
     return { ...defaults }
   }
 
-  const rawNumbers = matches
-    .slice(0, 3)
-    .map((m) => Number.parseFloat(m))
-    .filter((n) => Number.isFinite(n) && n > 0)
+  const nums = matches.map(Number).filter((n) => Number.isFinite(n) && n > 0)
+  if (nums.length === 0) return { ...defaults }
 
-  if (rawNumbers.length === 0) {
-    return { ...defaults }
+  const isMm = lower.includes("mm")
+  const isInch = lower.includes("in") || lower.includes('"')
+  const isMeters = /\b\d+(?:\.\d+)?\s*m\b/.test(lower) && !isMm
+
+  const toMeters = (val: number): number => {
+    if (isMm) return val / 1000
+    if (isInch) return val * 0.0254
+    if (isMeters) return val
+    return val > 10 ? val / 100 : val
   }
 
-  const isMillimeters = /\bmm\b/.test(lower)
-  const isMeters = /\bm\b/.test(lower) && !/\bcm\b/.test(lower) && !isMillimeters
-  const maxRaw = Math.max(...rawNumbers)
-  const scale = isMillimeters
-    ? 0.001
-    : isMeters && maxRaw <= 6
-      ? 1
-      : maxRaw > 8
-        ? 0.01
-        : 1
-
-  const nums = rawNumbers.map((n) => n * scale)
-  let width = defaults.width
-  let depth = defaults.depth
-  let height = defaults.height
-
-  if (kind === "rug") {
-    width = nums[0] ?? defaults.width
-    depth = nums[1] ?? defaults.depth
-    height = defaults.height
-  } else if (kind === "lamp") {
-    if (nums.length >= 3) {
-      width = nums[0] ?? defaults.width
-      depth = nums[1] ?? defaults.depth
-      height = nums[2] ?? defaults.height
-    } else if (nums.length === 2) {
-      const a = nums[0] ?? defaults.height
-      const b = nums[1] ?? defaults.width
-      height = Math.max(a, b)
-      const diameter = Math.min(a, b)
-      width = diameter
-      depth = diameter
-    } else {
-      height = nums[0] ?? defaults.height
-    }
-  } else if (nums.length >= 3) {
-    width = nums[0] ?? defaults.width
-    depth = nums[1] ?? defaults.depth
-    height = nums[2] ?? defaults.height
-  } else if (nums.length === 2) {
-    width = nums[0] ?? defaults.width
-    depth = nums[1] ?? defaults.depth
-  } else {
-    width = nums[0] ?? defaults.width
-  }
+  const w = nums[0] !== undefined ? toMeters(nums[0]) : defaults.width
+  const d = nums[1] !== undefined ? toMeters(nums[1]) : defaults.depth
+  const h = nums[2] !== undefined ? toMeters(nums[2]) : defaults.height
 
   return {
-    width: clamp(width, bounds.min.width, bounds.max.width),
-    depth: clamp(depth, bounds.min.depth, bounds.max.depth),
-    height: clamp(height, bounds.min.height, bounds.max.height),
+    width: clamp(w, bounds.min.width, bounds.max.width),
+    depth: clamp(d, bounds.min.depth, bounds.max.depth),
+    height: clamp(h, bounds.min.height, bounds.max.height),
   }
 }
 
 interface MaterialPalette {
   primary: THREE.MeshStandardMaterial
   secondary: THREE.MeshStandardMaterial
-  accent: THREE.MeshStandardMaterial
-  metal: THREE.MeshStandardMaterial
   wood: THREE.MeshStandardMaterial
+  brass: THREE.MeshStandardMaterial
+  marble: THREE.MeshStandardMaterial
+  accent: THREE.MeshStandardMaterial
 }
-
-const FABRIC_SWATCHES = [0xd8cec2, 0xc9b9a6, 0xb8a394, 0x8e9b8f, 0xc77d63]
-const WOOD_SWATCHES = [0xb68a5e, 0x996b45, 0x7a5233, 0xc8a47c]
 
 function createMaterialPalette(
   materialText: string | undefined,
-  kind: FurnitureKind,
-  seed: number
+  seed: number,
+  upholsteryOverride?: number
 ): MaterialPalette {
-  const text = (materialText ?? "").toLowerCase()
+  const lower = (materialText ?? "").toLowerCase()
 
-  const woodColor = text.includes("walnut") || text.includes("dark")
-    ? 0x6b472d
-    : text.includes("oak") || text.includes("pine")
-      ? 0xc8a376
-      : (WOOD_SWATCHES[seed % WOOD_SWATCHES.length] ?? 0xb68a5e)
+  const warmNeutrals = [0xeae2d6, 0xdfd5c7, 0xd8cec0, 0xe4dcd1]
+  const accentTones = [0xc97b5d, 0x9b8976, 0x7a8576, 0xb89678]
 
-  const wood = new THREE.MeshStandardMaterial({
-    color: woodColor,
-    roughness: 0.62,
-    metalness: 0.05,
+  const baseFabricHex =
+    upholsteryOverride ?? warmNeutrals[seed % warmNeutrals.length] ?? 0xe6ded2
+  const accentHex = accentTones[seed % accentTones.length] ?? 0xc97b5d
+
+  const fabricTex = createFabricTexture(baseFabricHex)
+  const marbleTex = createMarbleTexture(0xf3f0ea)
+
+  const primary = new THREE.MeshStandardMaterial({
+    map: fabricTex,
+    roughness: lower.includes("leather") ? 0.42 : 0.86,
+    metalness: 0.02,
+    envMapIntensity: 0.75,
   })
-
-  const metalColor = text.includes("brass") || text.includes("gold")
-    ? 0xc4a163
-    : text.includes("chrome") || text.includes("silver")
-      ? 0xc8ccd0
-      : 0x353230
-
-  const metal = new THREE.MeshStandardMaterial({
-    color: metalColor,
-    roughness: 0.34,
-    metalness: 0.78,
-  })
-
-  let primary: THREE.MeshStandardMaterial
-  if (text.includes("marble") || text.includes("stone")) {
-    primary = new THREE.MeshStandardMaterial({
-      color: 0xf1eee9,
-      roughness: 0.24,
-      metalness: 0.05,
-    })
-  } else if (text.includes("leather")) {
-    primary = new THREE.MeshStandardMaterial({
-      color: 0x8f5638,
-      roughness: 0.48,
-      metalness: 0.08,
-    })
-  } else if (text.includes("velvet")) {
-    primary = new THREE.MeshStandardMaterial({
-      color: seed % 2 === 0 ? 0x5c6e62 : 0xb86b52,
-      roughness: 0.92,
-      metalness: 0.02,
-    })
-  } else if (text.includes("glass")) {
-    primary = new THREE.MeshStandardMaterial({
-      color: 0xdce6e8,
-      roughness: 0.12,
-      metalness: 0.1,
-      transparent: true,
-      opacity: 0.55,
-    })
-  } else if (text.includes("metal") || text.includes("steel") || text.includes("iron")) {
-    primary = metal.clone()
-  } else if (
-    text.includes("wood") ||
-    text.includes("oak") ||
-    text.includes("walnut") ||
-    kind === "table" ||
-    kind === "desk" ||
-    kind === "storage"
-  ) {
-    primary = wood.clone()
-  } else {
-    primary = new THREE.MeshStandardMaterial({
-      color: FABRIC_SWATCHES[seed % FABRIC_SWATCHES.length] ?? 0xd8cec2,
-      roughness: 0.88,
-      metalness: 0.02,
-    })
-  }
 
   const secondary = new THREE.MeshStandardMaterial({
-    color: 0xece6de,
-    roughness: 0.85,
-    metalness: 0.02,
+    color: 0xf7f3ec,
+    roughness: 0.84,
+    metalness: 0.01,
+    envMapIntensity: 0.7,
+  })
+
+  const woodHex = lower.includes("walnut") || lower.includes("dark")
+    ? 0x6b4c35
+    : 0xc5a27c
+  const wood = new THREE.MeshStandardMaterial({
+    color: woodHex,
+    roughness: 0.46,
+    metalness: 0.05,
+    envMapIntensity: 0.9,
+  })
+
+  const brass = new THREE.MeshStandardMaterial({
+    color: 0xd6b57c,
+    roughness: 0.24,
+    metalness: 0.88,
+    envMapIntensity: 1.4,
+  })
+
+  const marble = new THREE.MeshStandardMaterial({
+    map: marbleTex,
+    roughness: 0.16,
+    metalness: 0.06,
+    envMapIntensity: 1.25,
   })
 
   const accent = new THREE.MeshStandardMaterial({
-    color: seed % 2 === 0 ? 0xd97757 : 0x5e6b5f,
-    roughness: 0.82,
-    metalness: 0.04,
+    color: accentHex,
+    roughness: 0.78,
+    metalness: 0.03,
+    envMapIntensity: 0.75,
   })
 
-  return { primary, secondary, accent, metal, wood }
+  return { primary, secondary, wood, brass, marble, accent }
 }
 
-function enableShadows(
-  mesh: THREE.Mesh,
-  cast = true,
-  receive = true
-): THREE.Mesh {
-  mesh.castShadow = cast
-  mesh.receiveShadow = receive
-  return mesh
-}
-
-function addBox(
-  parent: THREE.Group,
+function addRoundedBox(
+  parent: THREE.Object3D,
   w: number,
   h: number,
   d: number,
   x: number,
   y: number,
   z: number,
-  material: THREE.Material,
-  cast = true,
-  receive = true
+  mat: THREE.Material,
+  radius = 0.04,
+  segments = 3
 ): THREE.Mesh {
-  const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), material)
+  const safeR = Math.min(radius, w * 0.42, h * 0.42, d * 0.42)
+  const mesh = new THREE.Mesh(
+    new RoundedBoxGeometry(w, h, d, segments, safeR),
+    mat
+  )
   mesh.position.set(x, y, z)
-  enableShadows(mesh, cast, receive)
+  mesh.castShadow = true
+  mesh.receiveShadow = true
   parent.add(mesh)
   return mesh
 }
 
 function addCylinder(
-  parent: THREE.Group,
+  parent: THREE.Object3D,
   rTop: number,
-  rBottom: number,
+  rBot: number,
   h: number,
   x: number,
   y: number,
   z: number,
-  material: THREE.Material,
-  segments = 16,
-  cast = true,
-  receive = true
+  mat: THREE.Material,
+  segs = 24
 ): THREE.Mesh {
   const mesh = new THREE.Mesh(
-    new THREE.CylinderGeometry(rTop, rBottom, h, segments),
-    material
+    new THREE.CylinderGeometry(rTop, rBot, h, segs),
+    mat
   )
   mesh.position.set(x, y, z)
-  enableShadows(mesh, cast, receive)
+  mesh.castShadow = true
+  mesh.receiveShadow = true
   parent.add(mesh)
   return mesh
 }
 
-function buildSofa(
-  dims: DimensionsMeters,
-  palette: MaterialPalette
-): THREE.Group {
+/**
+ * Luxury Blender-grade Platform Bed:
+ * - Floating upholstered frame with warm under-bed LED strip glow
+ * - Channeled padded headboard with brushed brass accent trim
+ * - Plush rounded mattress + layered folded duvet + draped throw blanket
+ * - 4 sculpted pillows (2 tall linen + 2 angled accent cushions)
+ */
+function buildBed(dims: DimensionsMeters, pal: MaterialPalette): THREE.Group {
   const g = new THREE.Group()
   const { width: w, depth: d, height: h } = dims
-  const legH = 0.13
-  const baseH = 0.14
-  const seatH = 0.15
-  const armW = Math.min(0.16, w * 0.1)
-  const backD = Math.min(0.18, d * 0.22)
-  const innerW = w - armW * 2
-  const seatY = legH + baseH + seatH * 0.5
 
-  // 4 tapered legs
-  const lx = w * 0.5 - 0.09
-  const lz = d * 0.5 - 0.09
-  for (const sx of [-1, 1]) {
-    for (const sz of [-1, 1]) {
-      addCylinder(g, 0.028, 0.018, legH, sx * lx, legH * 0.5, sz * lz, palette.wood, 12)
-    }
-  }
+  // Recessed shadow plinth under bed
+  const plinthMat = new THREE.MeshStandardMaterial({
+    color: 0x3b312a,
+    roughness: 0.85,
+  })
+  addRoundedBox(g, w * 0.86, 0.1, d * 0.86, 0, 0.05, 0.02, plinthMat, 0.02)
 
-  // Plinth base
-  addBox(g, w - 0.04, baseH, d - 0.04, 0, legH + baseH * 0.5, 0, palette.primary)
+  // Warm under-bed LED ambient glow strip (signature luxury archviz detail)
+  const ledMat = new THREE.MeshStandardMaterial({
+    color: 0xffe4bc,
+    emissive: new THREE.Color(0xffb866),
+    emissiveIntensity: 2.2,
+    roughness: 0.2,
+  })
+  const ledLeft = new THREE.Mesh(
+    new THREE.BoxGeometry(0.02, 0.022, d * 0.82),
+    ledMat
+  )
+  ledLeft.position.set(-w * 0.45, 0.085, 0.04)
+  ledLeft.userData.preserveEmissive = true
+  g.add(ledLeft)
 
-  // Armrests
-  const armH = Math.max(0.36, h * 0.52)
-  for (const sx of [-1, 1]) {
-    addBox(
+  const ledRight = ledLeft.clone()
+  ledRight.position.x = w * 0.45
+  g.add(ledRight)
+
+  const ledFront = new THREE.Mesh(
+    new THREE.BoxGeometry(w * 0.88, 0.022, 0.02),
+    ledMat
+  )
+  ledFront.position.set(0, 0.085, d * 0.45)
+  ledFront.userData.preserveEmissive = true
+  g.add(ledFront)
+
+  const underGlow = new THREE.PointLight(0xffc278, 0.9, 2.8, 1.8)
+  underGlow.position.set(0, 0.12, d * 0.32)
+  g.add(underGlow)
+
+  // Upholstered floating bed frame
+  const frameH = 0.24
+  addRoundedBox(g, w, frameH, d * 0.95, 0, 0.1 + frameH * 0.5, 0.03, pal.primary, 0.05)
+
+  // Channeled padded luxury headboard
+  const headH = Math.max(1.02, h)
+  const headZ = -d * 0.46
+  const panelCount = 6
+  const panelW = (w * 1.12) / panelCount
+  for (let i = 0; i < panelCount; i++) {
+    const px = -w * 0.56 + panelW * (i + 0.5)
+    addRoundedBox(
       g,
-      armW,
-      armH,
-      d - 0.04,
-      sx * (w * 0.5 - armW * 0.5),
-      legH + baseH * 0.5 + armH * 0.5,
-      0,
-      palette.primary
+      panelW - 0.012,
+      headH,
+      0.13,
+      px,
+      headH * 0.5,
+      headZ,
+      pal.primary,
+      0.035
     )
   }
+  // Thin brushed-brass trim across top & sides of headboard
+  addRoundedBox(g, w * 1.14, 0.022, 0.14, 0, headH + 0.01, headZ, pal.brass, 0.008)
 
-  // Seat cushions (2 or 3 cushions)
-  const cushionCount = w > 1.75 ? 3 : 2
-  const gap = 0.018
-  const cw = (innerW - gap * (cushionCount + 1)) / cushionCount
-  const seatD = d - backD - 0.04
-  for (let i = 0; i < cushionCount; i++) {
-    const cx = -innerW * 0.5 + gap + cw * 0.5 + i * (cw + gap)
-    addBox(g, cw, seatH, seatD, cx, seatY, backD * 0.45, palette.primary)
-  }
+  // Plush rounded mattress
+  const matH = 0.24
+  const matY = 0.1 + frameH + matH * 0.44
+  addRoundedBox(g, w * 0.92, matH, d * 0.88, 0, matY, 0.02, pal.secondary, 0.07)
 
-  // Backrest frame + cushions
-  const backH = Math.max(0.36, h - legH - baseH)
-  addBox(
+  // Sculpted folded duvet blanket covering lower 72% of bed
+  const duvetMat = new THREE.MeshStandardMaterial({
+    map: createFabricTexture(0xede5da),
+    roughness: 0.88,
+    metalness: 0.01,
+    envMapIntensity: 0.65,
+  })
+  addRoundedBox(
     g,
-    innerW + armW * 0.4,
-    backH,
-    backD,
+    w * 0.96,
+    matH * 0.82,
+    d * 0.64,
     0,
-    legH + baseH + backH * 0.5,
-    -d * 0.5 + backD * 0.5 + 0.02,
-    palette.primary
+    matY + 0.055,
+    d * 0.14,
+    duvetMat,
+    0.09
   )
 
-  // Two accent throw pillows
-  const pillowW = Math.min(0.34, innerW * 0.24)
-  const pillowH = Math.min(0.32, backH * 0.72)
+  // Draped accent throw runner across foot of bed
+  addRoundedBox(
+    g,
+    w * 0.98,
+    0.06,
+    d * 0.22,
+    0,
+    matY + matH * 0.48,
+    d * 0.31,
+    pal.accent,
+    0.025
+  )
+
+  // 2 tall back pillows + 2 angled accent cushions
+  const pillowY = matY + matH * 0.5 + 0.14
   for (const sx of [-1, 1]) {
-    const pillow = addBox(
+    const backPillow = addRoundedBox(
       g,
-      pillowW,
-      pillowH,
-      0.1,
-      sx * (innerW * 0.5 - pillowW * 0.62),
-      seatY + seatH * 0.5 + pillowH * 0.42,
-      -d * 0.5 + backD + 0.08,
-      palette.accent
+      w * 0.37,
+      0.32,
+      0.16,
+      sx * w * 0.22,
+      pillowY,
+      -d * 0.32,
+      pal.secondary,
+      0.065
     )
-    pillow.rotation.z = sx * -0.14
-    pillow.rotation.y = sx * -0.25
+    backPillow.rotation.x = -0.22
+
+    const frontCushion = addRoundedBox(
+      g,
+      w * 0.26,
+      0.24,
+      0.12,
+      sx * w * 0.19,
+      pillowY - 0.04,
+      -d * 0.2,
+      pal.accent,
+      0.055
+    )
+    frontCushion.rotation.x = -0.32
+    frontCushion.rotation.y = sx * -0.14
   }
 
   return g
 }
 
-function buildChair(
-  dims: DimensionsMeters,
-  palette: MaterialPalette
-): THREE.Group {
+function buildSofa(dims: DimensionsMeters, pal: MaterialPalette): THREE.Group {
   const g = new THREE.Group()
   const { width: w, depth: d, height: h } = dims
-  const legH = Math.min(0.36, h * 0.42)
-  const seatH = 0.11
-  const seatY = legH + seatH * 0.5
+  const legH = 0.14
+  const baseH = 0.16
+  const seatH = 0.17
+  const armW = 0.2
+  const innerW = w - armW * 2
 
-  // 4 splayed legs
-  const lx = w * 0.5 - 0.08
-  const lz = d * 0.5 - 0.08
+  // Tapered brass-tipped legs
+  for (const sx of [-1, 1]) {
+    for (const sz of [-1, 1]) {
+      addCylinder(
+        g,
+        0.024,
+        0.015,
+        legH,
+        sx * (w * 0.43),
+        legH * 0.5,
+        sz * (d * 0.36),
+        pal.brass,
+        14
+      )
+    }
+  }
+
+  // Beveled sofa base deck
+  addRoundedBox(g, w, baseH, d, 0, legH + baseH * 0.5, 0, pal.primary, 0.04)
+
+  // 3 plush rounded seat cushions
+  const cushCount = w > 1.85 ? 3 : 2
+  const cushW = innerW / cushCount
+  for (let i = 0; i < cushCount; i++) {
+    const cx = -innerW * 0.5 + cushW * (i + 0.5)
+    addRoundedBox(
+      g,
+      cushW - 0.018,
+      seatH,
+      d * 0.78,
+      cx,
+      legH + baseH + seatH * 0.5,
+      d * 0.06,
+      pal.primary,
+      0.06
+    )
+
+    const backCush = addRoundedBox(
+      g,
+      cushW - 0.024,
+      h * 0.44,
+      0.18,
+      cx,
+      legH + baseH + seatH + h * 0.18,
+      -d * 0.32,
+      pal.primary,
+      0.065
+    )
+    backCush.rotation.x = -0.16
+  }
+
+  // Rounded wrap-around backrest & armrests
+  const backH = h - legH - baseH
+  addRoundedBox(
+    g,
+    w,
+    backH,
+    0.16,
+    0,
+    legH + baseH + backH * 0.5,
+    -d * 0.42,
+    pal.primary,
+    0.06
+  )
+  const armH = backH * 0.68
+  for (const sx of [-1, 1]) {
+    addRoundedBox(
+      g,
+      armW,
+      armH,
+      d * 0.94,
+      sx * (w * 0.5 - armW * 0.5),
+      legH + baseH + armH * 0.5,
+      0.02,
+      pal.primary,
+      0.06
+    )
+
+    // Accent throw pillow
+    const pillow = addRoundedBox(
+      g,
+      0.36,
+      0.34,
+      0.12,
+      sx * (innerW * 0.38),
+      legH + baseH + seatH + 0.16,
+      -d * 0.15,
+      pal.accent,
+      0.05
+    )
+    pillow.rotation.z = sx * 0.16
+    pillow.rotation.y = sx * -0.28
+  }
+
+  return g
+}
+
+function buildTable(dims: DimensionsMeters, pal: MaterialPalette): THREE.Group {
+  const g = new THREE.Group()
+  const { width: w, depth: d, height: h } = dims
+
+  // Compact Nightstand / Side Table style
+  if (w < 0.85) {
+    const legH = 0.12
+    const bodyH = Math.max(0.32, h - legH)
+    for (const sx of [-1, 1]) {
+      for (const sz of [-1, 1]) {
+        addCylinder(
+          g,
+          0.018,
+          0.012,
+          legH,
+          sx * (w * 0.38),
+          legH * 0.5,
+          sz * (d * 0.34),
+          pal.brass,
+          12
+        )
+      }
+    }
+    addRoundedBox(g, w, bodyH, d, 0, legH + bodyH * 0.5, 0, pal.wood, 0.03)
+    // Marble top slab
+    addRoundedBox(g, w + 0.02, 0.025, d + 0.02, 0, legH + bodyH + 0.012, 0, pal.marble, 0.01)
+    // 2 sleek drawer fronts + brass pulls
+    for (let i = 0; i < 2; i++) {
+      const dy = legH + bodyH * (0.28 + i * 0.44)
+      addRoundedBox(g, w * 0.9, bodyH * 0.38, 0.02, 0, dy, d * 0.5 + 0.005, pal.secondary, 0.01)
+      addRoundedBox(g, w * 0.28, 0.014, 0.022, 0, dy, d * 0.5 + 0.02, pal.brass, 0.005)
+    }
+    // Warm mini bedside lamp on top
+    const topY = legH + bodyH + 0.025
+    addCylinder(g, 0.055, 0.07, 0.14, 0.02, topY + 0.07, -0.02, pal.secondary, 18)
+    const shadeMat = new THREE.MeshStandardMaterial({
+      color: 0xfff4e0,
+      emissive: new THREE.Color(0xffc982),
+      emissiveIntensity: 0.95,
+      roughness: 0.6,
+    })
+    const shade = addCylinder(g, 0.085, 0.115, 0.16, 0.02, topY + 0.21, -0.02, shadeMat, 20)
+    shade.userData.preserveEmissive = true
+    return g
+  }
+
+  // Sculptural Marble Coffee / Dining Table
+  const topT = 0.045
+  const topY = h - topT * 0.5
+  addRoundedBox(g, w, topT, d, 0, topY, 0, pal.marble, 0.02)
+
+  // Fluted walnut twin pedestals
+  for (const sx of [-1, 1]) {
+    const px = sx * w * 0.28
+    addCylinder(g, 0.11, 0.13, h - topT, px, (h - topT) * 0.5, 0, pal.wood, 24)
+    addCylinder(g, 0.135, 0.135, 0.025, px, 0.012, 0, pal.brass, 24)
+  }
+
+  // Decor styling on top: stacked art books + ceramic vase
+  addRoundedBox(g, 0.26, 0.032, 0.19, -w * 0.18, h + 0.016, 0.02, pal.secondary, 0.005)
+  addRoundedBox(g, 0.22, 0.026, 0.16, -w * 0.17, h + 0.045, 0.01, pal.accent, 0.005)
+  addCylinder(g, 0.04, 0.065, 0.16, w * 0.2, h + 0.08, -0.03, pal.secondary, 18)
+
+  return g
+}
+
+function buildChair(dims: DimensionsMeters, pal: MaterialPalette): THREE.Group {
+  const g = new THREE.Group()
+  const { width: w, depth: d, height: h } = dims
+  const legH = 0.26
+  const seatH = 0.14
+
   for (const sx of [-1, 1]) {
     for (const sz of [-1, 1]) {
       const leg = addCylinder(
@@ -468,441 +634,300 @@ function buildChair(
         0.024,
         0.016,
         legH,
-        sx * lx,
+        sx * (w * 0.36),
         legH * 0.5,
-        sz * lz,
-        palette.wood,
-        12
+        sz * (d * 0.34),
+        pal.wood,
+        14
       )
-      leg.rotation.z = sx * 0.06
-      leg.rotation.x = sz * -0.06
+      leg.rotation.z = sx * -0.08
     }
   }
 
-  // Seat
-  addBox(g, w * 0.88, seatH, d * 0.84, 0, seatY, 0.02, palette.primary)
-
-  // Slanted backrest
-  const backH = Math.max(0.32, h - legH - seatH * 0.5)
-  const back = addBox(
+  addRoundedBox(g, w * 0.92, seatH, d * 0.88, 0, legH + seatH * 0.5, 0, pal.primary, 0.06)
+  const backH = h - legH - seatH
+  const back = addRoundedBox(
     g,
-    w * 0.86,
+    w * 0.88,
     backH,
-    0.1,
+    0.15,
     0,
-    seatY + seatH * 0.5 + backH * 0.45,
-    -d * 0.4 + 0.06,
-    palette.primary
+    legH + seatH + backH * 0.45,
+    -d * 0.34,
+    pal.primary,
+    0.065
   )
-  back.rotation.x = -0.12
+  back.rotation.x = -0.18
 
-  // Armrests for wider armchairs
-  if (w >= 0.64) {
-    const armH = backH * 0.52
-    for (const sx of [-1, 1]) {
-      addBox(
-        g,
-        0.09,
-        armH,
-        d * 0.72,
-        sx * (w * 0.44),
-        seatY + armH * 0.45,
-        -0.02,
-        palette.primary
-      )
-    }
-  }
-
-  return g
-}
-
-function buildTable(
-  dims: DimensionsMeters,
-  palette: MaterialPalette
-): THREE.Group {
-  const g = new THREE.Group()
-  const { width: w, depth: d, height: h } = dims
-  const topThickness = 0.045
-  const legH = h - topThickness
-  const isCoffeeTable = h < 0.58
-
-  // Tabletop
-  addBox(g, w, topThickness, d, 0, h - topThickness * 0.5, 0, palette.primary)
-
-  // Under-frame apron
-  addBox(
-    g,
-    w - 0.14,
-    0.04,
-    d - 0.14,
-    0,
-    h - topThickness - 0.02,
-    0,
-    isCoffeeTable ? palette.metal : palette.wood
-  )
-
-  // 4 legs
-  const legMat = isCoffeeTable ? palette.metal : palette.wood
-  const lx = w * 0.5 - 0.08
-  const lz = d * 0.5 - 0.08
   for (const sx of [-1, 1]) {
-    for (const sz of [-1, 1]) {
-      addCylinder(
-        g,
-        0.024,
-        0.017,
-        legH,
-        sx * lx,
-        legH * 0.5,
-        sz * lz,
-        legMat,
-        12
-      )
-    }
-  }
-
-  // Subtle decorative book + ceramic bowl on coffee tables
-  if (isCoffeeTable && w >= 0.75) {
-    addBox(g, 0.24, 0.024, 0.17, -w * 0.16, h + 0.012, 0.03, palette.secondary)
-    addCylinder(g, 0.07, 0.045, 0.055, w * 0.18, h + 0.028, -0.02, palette.accent, 18)
-  }
-
-  return g
-}
-
-function buildDesk(
-  dims: DimensionsMeters,
-  palette: MaterialPalette
-): THREE.Group {
-  const g = new THREE.Group()
-  const { width: w, depth: d, height: h } = dims
-  const topH = 0.04
-  const legH = h - topH
-
-  // Desktop
-  addBox(g, w, topH, d, 0, h - topH * 0.5, 0, palette.primary)
-
-  // Left metal sled legs
-  const leftX = -w * 0.5 + 0.06
-  for (const sz of [-1, 1]) {
-    addBox(g, 0.035, legH, 0.035, leftX, legH * 0.5, sz * (d * 0.5 - 0.06), palette.metal)
-  }
-  addBox(g, 0.035, 0.035, d - 0.12, leftX, 0.05, 0, palette.metal)
-
-  // Right drawer pedestal
-  const pedW = Math.min(0.42, w * 0.3)
-  const pedX = w * 0.5 - pedW * 0.5 - 0.04
-  const pedH = legH - 0.04
-  addBox(g, pedW, pedH, d - 0.08, pedX, pedH * 0.5 + 0.02, 0, palette.wood)
-
-  // 3 drawer handles
-  for (let i = 0; i < 3; i++) {
-    const hy = 0.16 + i * ((pedH - 0.14) / 3)
-    addBox(g, 0.11, 0.012, 0.018, pedX, hy, (d - 0.08) * 0.5 + 0.01, palette.metal)
-  }
-
-  // Minimal desk pad
-  addBox(g, Math.min(0.55, w * 0.4), 0.006, 0.32, -w * 0.1, h + 0.003, 0.06, palette.accent)
-
-  return g
-}
-
-function buildBed(
-  dims: DimensionsMeters,
-  palette: MaterialPalette
-): THREE.Group {
-  const g = new THREE.Group()
-  const { width: w, depth: d, height: h } = dims
-  const legH = 0.12
-  const frameH = 0.18
-  const mattressH = 0.22
-  const topY = legH + frameH + mattressH
-
-  // Legs
-  for (const sx of [-1, 1]) {
-    for (const sz of [-1, 1]) {
-      addCylinder(
-        g,
-        0.032,
-        0.022,
-        legH,
-        sx * (w * 0.5 - 0.08),
-        legH * 0.5,
-        sz * (d * 0.5 - 0.08),
-        palette.wood,
-        12
-      )
-    }
-  }
-
-  // Frame base
-  addBox(g, w, frameH, d, 0, legH + frameH * 0.5, 0, palette.wood)
-
-  // Headboard
-  const hbH = Math.max(0.65, h - legH)
-  addBox(g, w + 0.04, hbH, 0.1, 0, legH + hbH * 0.5, -d * 0.5 + 0.05, palette.primary)
-
-  // Crisp mattress
-  addBox(
-    g,
-    w - 0.08,
-    mattressH,
-    d - 0.16,
-    0,
-    legH + frameH + mattressH * 0.5,
-    0.04,
-    palette.secondary
-  )
-
-  // Folded accent duvet throw across lower half
-  const throwD = d * 0.52
-  addBox(
-    g,
-    w - 0.04,
-    0.045,
-    throwD,
-    0,
-    topY + 0.015,
-    d * 0.5 - throwD * 0.5 - 0.04,
-    palette.accent
-  )
-
-  // Two pillows
-  const pillowW = (w - 0.28) * 0.48
-  for (const sx of [-1, 1]) {
-    const p = addBox(
+    addRoundedBox(
       g,
-      pillowW,
-      0.12,
-      0.38,
-      sx * (pillowW * 0.54),
-      topY + 0.06,
-      -d * 0.5 + 0.34,
-      palette.secondary
+      0.11,
+      backH * 0.55,
+      d * 0.78,
+      sx * (w * 0.43),
+      legH + seatH + backH * 0.25,
+      0,
+      pal.primary,
+      0.045
     )
-    p.rotation.x = 0.15
   }
 
   return g
 }
 
-function buildLamp(
-  dims: DimensionsMeters,
-  palette: MaterialPalette
-): THREE.Group {
+function buildDesk(dims: DimensionsMeters, pal: MaterialPalette): THREE.Group {
   const g = new THREE.Group()
-  const { width: w, height: h } = dims
-  const baseR = Math.min(0.18, w * 0.42)
-  const shadeH = Math.min(0.34, h * 0.24)
-  const shadeR = Math.min(0.24, w * 0.5)
-  const stemH = Math.max(0.25, h - shadeH * 0.85)
+  const { width: w, depth: d, height: h } = dims
+  const drawerH = 0.16
+  const legH = h - drawerH
 
-  // Base
-  addCylinder(g, baseR * 0.9, baseR, 0.035, 0, 0.018, 0, palette.metal, 24)
+  // Vanity / Desk fluted body + marble top
+  addRoundedBox(g, w, drawerH, d, 0, legH + drawerH * 0.5, 0, pal.wood, 0.025)
+  addRoundedBox(g, w + 0.02, 0.026, d + 0.02, 0, h + 0.013, 0, pal.marble, 0.01)
 
-  // Slender stem
-  addCylinder(g, 0.014, 0.018, stemH, 0, stemH * 0.5 + 0.02, 0, palette.metal, 14)
+  for (const sx of [-1, 1]) {
+    for (const sz of [-1, 1]) {
+      addCylinder(
+        g,
+        0.022,
+        0.015,
+        legH,
+        sx * (w * 0.44),
+        legH * 0.5,
+        sz * (d * 0.38),
+        pal.brass,
+        14
+      )
+    }
+  }
 
-  // Fabric drum shade
+  // Backlit round architectural mirror above the vanity/desk
+  const mirrorR = 0.36
+  const mirrorY = h + 0.52
+  const mirrorZ = -d * 0.42
+  const haloMat = new THREE.MeshStandardMaterial({
+    color: 0xfff0d4,
+    emissive: new THREE.Color(0xffc985),
+    emissiveIntensity: 1.5,
+    roughness: 0.3,
+  })
+  const halo = new THREE.Mesh(new THREE.RingGeometry(mirrorR * 0.96, mirrorR * 1.08, 40), haloMat)
+  halo.position.set(0, mirrorY, mirrorZ - 0.01)
+  halo.userData.preserveEmissive = true
+  g.add(halo)
+
+  const glassMat = new THREE.MeshStandardMaterial({
+    color: 0xeaf0f4,
+    metalness: 0.92,
+    roughness: 0.06,
+    envMapIntensity: 1.6,
+  })
+  const mirror = new THREE.Mesh(new THREE.CylinderGeometry(mirrorR, mirrorR, 0.022, 40), glassMat)
+  mirror.rotation.x = Math.PI / 2
+  mirror.position.set(0, mirrorY, mirrorZ + 0.008)
+  g.add(mirror)
+
+  // Plush round bouclé vanity stool tucked in front
+  addCylinder(g, 0.21, 0.21, 0.44, 0, 0.22, d * 0.52, pal.primary, 24)
+  addCylinder(g, 0.215, 0.215, 0.04, 0, 0.02, d * 0.52, pal.brass, 24)
+
+  return g
+}
+
+function buildLamp(dims: DimensionsMeters, pal: MaterialPalette): THREE.Group {
+  const g = new THREE.Group()
+  const h = dims.height
+
+  // Marble weighted base + slender brushed brass stem
+  addCylinder(g, 0.16, 0.18, 0.045, 0, 0.022, 0, pal.marble, 24)
+  addCylinder(g, 0.015, 0.018, h * 0.82, 0, h * 0.43, 0, pal.brass, 14)
+
+  // Warm glowing linen drum shade
   const shadeMat = new THREE.MeshStandardMaterial({
-    color: 0xf7efe4,
-    roughness: 0.78,
-    metalness: 0.02,
-    emissive: new THREE.Color(0xffe1ba),
-    emissiveIntensity: 0.22,
+    color: 0xfff5e4,
+    emissive: new THREE.Color(0xffc87e),
+    emissiveIntensity: 1.15,
+    roughness: 0.55,
     side: THREE.DoubleSide,
   })
   const shade = new THREE.Mesh(
-    new THREE.CylinderGeometry(shadeR * 0.78, shadeR, shadeH, 24, 1, true),
+    new THREE.CylinderGeometry(0.16, 0.22, 0.3, 28, 1, true),
     shadeMat
   )
-  shade.position.set(0, h - shadeH * 0.5, 0)
-  enableShadows(shade, true, false)
+  shade.position.set(0, h - 0.2, 0)
+  shade.userData.preserveEmissive = true
   g.add(shade)
 
-  // Warm glowing inner bulb
-  const bulbMat = new THREE.MeshStandardMaterial({
-    color: 0xfff3dc,
-    emissive: new THREE.Color(0xffd296),
-    emissiveIntensity: 0.85,
-    roughness: 0.2,
-  })
-  const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.042, 16, 12), bulbMat)
-  bulb.position.set(0, h - shadeH * 0.55, 0)
-  bulb.userData.preserveEmissive = true
-  g.add(bulb)
+  const warmLight = new THREE.PointLight(0xffcf91, 0.85, 4.2, 1.8)
+  warmLight.position.set(0, h - 0.22, 0)
+  g.add(warmLight)
 
   return g
 }
 
-function createRugTexture(baseHex: string, borderHex: string): THREE.CanvasTexture {
-  const canvas = document.createElement("canvas")
-  canvas.width = 256
-  canvas.height = 256
-  const ctx = canvas.getContext("2d")
-  if (ctx) {
-    ctx.fillStyle = baseHex
-    ctx.fillRect(0, 0, 256, 256)
-
-    // Subtle woven texture stripes
-    ctx.fillStyle = "rgba(0,0,0,0.035)"
-    for (let y = 0; y < 256; y += 6) {
-      ctx.fillRect(0, y, 256, 2)
-    }
-
-    // Inner geometric border
-    ctx.strokeStyle = borderHex
-    ctx.lineWidth = 10
-    ctx.strokeRect(20, 20, 216, 216)
-
-    ctx.strokeStyle = "rgba(255,255,255,0.45)"
-    ctx.lineWidth = 3
-    ctx.strokeRect(32, 32, 192, 192)
-  }
-
-  const texture = new THREE.CanvasTexture(canvas)
-  texture.colorSpace = THREE.SRGBColorSpace
-  return texture
-}
-
-function buildRug(dims: DimensionsMeters, seed: number): THREE.Group {
-  const g = new THREE.Group()
-  const { width: w, depth: d, height: h } = dims
-  const baseHex = seed % 2 === 0 ? "#e7ddd1" : "#ded9cf"
-  const borderHex = seed % 2 === 0 ? "#c8775a" : "#6c786d"
-  const tex = createRugTexture(baseHex, borderHex)
-
-  const mat = new THREE.MeshStandardMaterial({
-    map: tex,
-    roughness: 0.96,
-    metalness: 0,
-  })
-  addBox(g, w, h, d, 0, h * 0.5, 0, mat, false, true)
-  return g
-}
-
-function buildStorage(
+function buildRug(
   dims: DimensionsMeters,
-  palette: MaterialPalette
+  rugColorHex = 0xe7dfd3
 ): THREE.Group {
+  const g = new THREE.Group()
+  const rugMat = new THREE.MeshStandardMaterial({
+    map: createWovenRugTexture(rugColorHex, 0xcabaa5),
+    roughness: 0.96,
+    metalness: 0.0,
+    envMapIntensity: 0.45,
+  })
+  const mesh = new THREE.Mesh(
+    new RoundedBoxGeometry(dims.width, 0.018, dims.depth, 2, 0.008),
+    rugMat
+  )
+  mesh.position.y = 0.009
+  mesh.receiveShadow = true
+  g.add(mesh)
+  return g
+}
+
+function buildStorage(dims: DimensionsMeters, pal: MaterialPalette): THREE.Group {
   const g = new THREE.Group()
   const { width: w, depth: d, height: h } = dims
   const legH = 0.14
   const bodyH = h - legH
 
-  // 4 legs
   for (const sx of [-1, 1]) {
     for (const sz of [-1, 1]) {
       addCylinder(
         g,
-        0.022,
-        0.016,
+        0.02,
+        0.014,
         legH,
-        sx * (w * 0.5 - 0.08),
+        sx * (w * 0.44),
         legH * 0.5,
-        sz * (d * 0.5 - 0.07),
-        palette.metal,
+        sz * (d * 0.36),
+        pal.brass,
         12
       )
     }
   }
 
-  // Cabinet body
-  addBox(g, w, bodyH, d, 0, legH + bodyH * 0.5, 0, palette.primary)
+  addRoundedBox(g, w, bodyH, d, 0, legH + bodyH * 0.5, 0, pal.wood, 0.025)
+  addRoundedBox(g, w + 0.02, 0.025, d + 0.02, 0, h + 0.012, 0, pal.marble, 0.01)
 
-  // Door divisions & vertical brass pulls
-  const doors = w > 1.2 ? 3 : 2
+  const doors = 3
   const doorW = (w - 0.06) / doors
   for (let i = 0; i < doors; i++) {
     const dx = -w * 0.5 + 0.03 + doorW * (i + 0.5)
-    addBox(
-      g,
-      doorW - 0.02,
-      bodyH - 0.06,
-      0.015,
-      dx,
-      legH + bodyH * 0.5,
-      d * 0.5 + 0.005,
-      palette.wood
-    )
-    addBox(
-      g,
-      0.012,
-      Math.min(0.14, bodyH * 0.3),
-      0.022,
-      dx + doorW * 0.25,
-      legH + bodyH * 0.55,
-      d * 0.5 + 0.018,
-      palette.metal
-    )
+    addRoundedBox(g, doorW - 0.014, bodyH * 0.86, 0.02, dx, legH + bodyH * 0.5, d * 0.5 + 0.006, pal.secondary, 0.01)
+    addRoundedBox(g, 0.016, 0.12, 0.02, dx, legH + bodyH * 0.55, d * 0.5 + 0.022, pal.brass, 0.005)
   }
 
   return g
 }
 
-function buildDecor(
-  dims: DimensionsMeters,
-  palette: MaterialPalette
-): THREE.Group {
+function buildDecor(_dims: DimensionsMeters, pal: MaterialPalette): THREE.Group {
   const g = new THREE.Group()
-  const { width: w, height: h } = dims
-  const pedH = h * 0.45
 
-  // Minimal warm pedestal / planter pot
-  addCylinder(g, w * 0.38, w * 0.32, pedH, 0, pedH * 0.5, 0, palette.secondary, 20)
+  // Ribbed ceramic planter
+  addCylinder(g, 0.19, 0.14, 0.38, 0, 0.19, 0, pal.secondary, 24)
+  const soilMat = new THREE.MeshStandardMaterial({ color: 0x4b3b2f, roughness: 0.95 })
+  addCylinder(g, 0.17, 0.17, 0.02, 0, 0.37, 0, soilMat, 18)
 
-  // Sculptural terracotta vase / vessel
-  const vaseH = h * 0.52
-  addCylinder(
-    g,
-    w * 0.14,
-    w * 0.28,
-    vaseH,
-    0,
-    pedH + vaseH * 0.5,
-    0,
-    palette.accent,
-    20
-  )
+  // Sculpted olive / fiddle-leaf indoor plant
+  const stemMat = new THREE.MeshStandardMaterial({ color: 0x5c4632, roughness: 0.85 })
+  addCylinder(g, 0.018, 0.028, 0.72, 0, 0.72, 0, stemMat, 10)
+
+  const leafMat = new THREE.MeshStandardMaterial({
+    color: 0x5a7355,
+    roughness: 0.62,
+    metalness: 0.02,
+    envMapIntensity: 0.75,
+  })
+  const leafPositions: Array<[number, number, number, number]> = [
+    [0, 1.15, 0, 0.22],
+    [0.14, 1.02, 0.1, 0.18],
+    [-0.15, 0.98, 0.08, 0.19],
+    [0.1, 0.88, -0.14, 0.17],
+    [-0.12, 0.84, -0.12, 0.16],
+    [0.02, 1.28, -0.04, 0.15],
+  ]
+  for (const [lx, ly, lz, r] of leafPositions) {
+    const leaf = new THREE.Mesh(new THREE.DodecahedronGeometry(r, 1), leafMat)
+    leaf.position.set(lx, ly, lz)
+    leaf.scale.set(1.1, 0.75, 1.0)
+    leaf.castShadow = true
+    g.add(leaf)
+  }
 
   return g
 }
 
-function buildFallback(
-  dims: DimensionsMeters,
-  palette: MaterialPalette,
-  imageUrl?: string
-): THREE.Group {
+/**
+ * Modern luxury intersecting glowing LED ring chandelier suspended from ceiling
+ * (signature Blender archviz hero piece).
+ */
+export function buildModernChandelier(ceilingY: number): THREE.Group {
   const g = new THREE.Group()
-  const { width: w, depth: d, height: h } = dims
-  const baseH = 0.08
-  const boxH = h - baseH
+  g.name = "modern-chandelier"
 
-  // Plinth base
-  addBox(g, w, baseH, d, 0, baseH * 0.5, 0, palette.wood)
+  const brassMat = new THREE.MeshStandardMaterial({
+    color: 0xd6b67d,
+    roughness: 0.22,
+    metalness: 0.9,
+    envMapIntensity: 1.5,
+  })
+  const ledRingMat = new THREE.MeshStandardMaterial({
+    color: 0xfff4df,
+    emissive: new THREE.Color(0xffd08e),
+    emissiveIntensity: 1.9,
+    roughness: 0.2,
+  })
+  const wireMat = new THREE.MeshStandardMaterial({
+    color: 0x6b645c,
+    roughness: 0.4,
+    metalness: 0.8,
+  })
 
-  // Display cube with optional product image texture
-  const boxMat = palette.primary.clone()
-  if (imageUrl) {
-    const loader = new THREE.TextureLoader()
-    loader.setCrossOrigin("anonymous")
-    loader.load(
-      imageUrl,
-      (texture) => {
-        texture.colorSpace = THREE.SRGBColorSpace
-        boxMat.map = texture
-        boxMat.color.setHex(0xffffff)
-        boxMat.roughness = 0.5
-        boxMat.needsUpdate = true
-      },
-      undefined,
-      () => {
-        // Keep warm solid material if CORS or network blocks image load
-      }
+  // Ceiling canopy
+  addCylinder(g, 0.18, 0.18, 0.035, 0, ceilingY - 0.02, 0, brassMat, 28)
+
+  const ringY = ceilingY - 0.52
+  const ringConfigs: Array<{ r: number; rx: number; rz: number; yOff: number }> = [
+    { r: 0.48, rx: Math.PI / 2 + 0.16, rz: 0.12, yOff: 0.04 },
+    { r: 0.36, rx: Math.PI / 2 - 0.18, rz: -0.16, yOff: -0.06 },
+  ]
+
+  for (const cfg of ringConfigs) {
+    const outer = new THREE.Mesh(
+      new THREE.TorusGeometry(cfg.r, 0.016, 14, 56),
+      brassMat
     )
+    outer.position.set(0, ringY + cfg.yOff, 0)
+    outer.rotation.set(cfg.rx, 0, cfg.rz)
+    g.add(outer)
+
+    const innerGlow = new THREE.Mesh(
+      new THREE.TorusGeometry(cfg.r - 0.012, 0.008, 10, 56),
+      ledRingMat
+    )
+    innerGlow.position.copy(outer.position)
+    innerGlow.rotation.copy(outer.rotation)
+    innerGlow.userData.preserveEmissive = true
+    g.add(innerGlow)
   }
 
-  addBox(g, w * 0.9, boxH, d * 0.9, 0, baseH + boxH * 0.5, 0, boxMat)
+  // Ultra-thin suspension cables
+  for (const [cx, cz] of [
+    [-0.28, -0.18],
+    [0.28, 0.18],
+    [-0.18, 0.26],
+  ] as const) {
+    const wire = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.003, 0.003, 0.52, 6),
+      wireMat
+    )
+    wire.position.set(cx, ceilingY - 0.28, cz)
+    g.add(wire)
+  }
+
   return g
 }
 
@@ -910,12 +935,13 @@ export function buildFurnitureModel(
   product: MatchedProduct,
   instanceId: string,
   isPreviewOnly = false,
-  overrideKind?: FurnitureKind
+  overrideKind?: FurnitureKind,
+  upholsteryOverride?: number
 ): { group: THREE.Group; meta: FurnitureMetadata } {
   const kind = overrideKind ?? inferFurnitureKind(product.category, product.name)
   const dimensions = parseDimensionsMeters(product.dimensions, kind)
   const seed = hashString(`${product.id}-${product.name}`)
-  const palette = createMaterialPalette(product.material, kind, seed)
+  const palette = createMaterialPalette(product.material, seed, upholsteryOverride)
 
   let group: THREE.Group
   switch (kind) {
@@ -938,7 +964,7 @@ export function buildFurnitureModel(
       group = buildLamp(dimensions, palette)
       break
     case "rug":
-      group = buildRug(dimensions, seed)
+      group = buildRug(dimensions, upholsteryOverride ?? 0xe7dfd3)
       break
     case "storage":
       group = buildStorage(dimensions, palette)
@@ -947,7 +973,8 @@ export function buildFurnitureModel(
       group = buildDecor(dimensions, palette)
       break
     default:
-      group = buildFallback(dimensions, palette, product.image)
+      // Never render ugly placeholder cubes — default unknown items to a stylish accent table
+      group = buildTable({ width: 0.62, depth: 0.52, height: 0.54 }, palette)
       break
   }
 
@@ -966,19 +993,6 @@ export function buildFurnitureModel(
     meta,
   }
 
-  // Subtle translucent cue when previewing detected (unselected) recommendations
-  if (isPreviewOnly) {
-    group.traverse((child) => {
-      if (child instanceof THREE.Mesh && child.material instanceof THREE.MeshStandardMaterial) {
-        if (!child.material.transparent) {
-          child.material = child.material.clone()
-          child.material.transparent = true
-          child.material.opacity = 0.82
-        }
-      }
-    })
-  }
-
   return { group, meta }
 }
 
@@ -988,7 +1002,7 @@ export function setFurnitureHighlight(
 ): void {
   const emissiveHex =
     mode === "selected" ? 0xd97757 : mode === "hover" ? 0xc27b61 : 0x000000
-  const intensity = mode === "selected" ? 0.24 : mode === "hover" ? 0.14 : 0
+  const intensity = mode === "selected" ? 0.22 : mode === "hover" ? 0.12 : 0
 
   group.traverse((child) => {
     if (
