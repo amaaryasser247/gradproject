@@ -19,6 +19,7 @@ import {
 } from "@/queries/projects"
 import DetectedItemsList from "@/components/DetectedItemsList"
 import { optimizeImage } from "@/utils/image"
+import { getCachedProjectPhoto } from "@/utils/room3d/uploadedPhotoCache"
 import type { MatchedProduct, ProjectSelectedProduct } from "@/schemas/api"
 
 const Room3DViewer = lazy(() => import("@/components/Room3DViewer"))
@@ -270,7 +271,11 @@ export default function ProjectDetails() {
             >
               <Room3DViewer
                 roomType={project?.roomType}
-                sourceImageUrl={project?.imageUrl || project?.detection_Image_Url}
+                sourceImageUrl={
+                  getCachedProjectPhoto(id) ||
+                  project?.imageUrl ||
+                  project?.detection_Image_Url
+                }
                 detectedItems={detectedItems}
                 selectedProducts={products}
                 onSelectProduct={handleViewProduct}

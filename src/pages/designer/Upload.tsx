@@ -20,6 +20,7 @@ import {
   type LucideIcon,
 } from "lucide-react"
 import { getApiErrorMessage } from "@/services/api"
+import { cacheProjectPhoto } from "@/utils/room3d/uploadedPhotoCache"
 import { useCreateProjectMutation } from "@/queries/projects"
 import {
   createProjectSchema,
@@ -104,6 +105,7 @@ export default function Upload() {
         setSubmitError("Project was created, but no project ID was returned.")
         return
       }
+      await cacheProjectPhoto(data.id, values.image)
       navigate(`/dashboard/project/${data.id}`)
     } catch (err: unknown) {
       if (import.meta.env.DEV) {
