@@ -195,16 +195,18 @@ interface MaterialPalette {
 function createMaterialPalette(
   materialText: string | undefined,
   seed: number,
-  upholsteryOverride?: number
+  upholsteryOverride?: number,
+  accentOverride?: number
 ): MaterialPalette {
   const lower = (materialText ?? "").toLowerCase()
 
-  const warmNeutrals = [0xeae2d6, 0xdfd5c7, 0xd8cec0, 0xe4dcd1]
-  const accentTones = [0xc97b5d, 0x9b8976, 0x7a8576, 0xb89678]
+  const warmNeutrals = [0xe6ddd0, 0xddd3c4, 0xd4c9b9, 0xe0d7ca]
+  const accentTones = [0x6e5645, 0x5c493b, 0x7c624e, 0x4f433b]
 
   const baseFabricHex =
-    upholsteryOverride ?? warmNeutrals[seed % warmNeutrals.length] ?? 0xe6ded2
-  const accentHex = accentTones[seed % accentTones.length] ?? 0xc97b5d
+    upholsteryOverride ?? warmNeutrals[seed % warmNeutrals.length] ?? 0xe2d9cc
+  const accentHex =
+    accentOverride ?? accentTones[seed % accentTones.length] ?? 0x6e5645
 
   const fabricTex = createFabricTexture(baseFabricHex)
   const marbleTex = createMarbleTexture(0xf3f0ea)
@@ -937,13 +939,19 @@ export function buildFurnitureModel(
   isPreviewOnly = false,
   overrideKind?: FurnitureKind,
   upholsteryOverride?: number,
-  overrideDimensions?: DimensionsMeters
+  overrideDimensions?: DimensionsMeters,
+  accentOverride?: number
 ): { group: THREE.Group; meta: FurnitureMetadata } {
   const kind = overrideKind ?? inferFurnitureKind(product.category, product.name)
   const dimensions =
     overrideDimensions ?? parseDimensionsMeters(product.dimensions, kind)
   const seed = hashString(`${product.id}-${product.name}`)
-  const palette = createMaterialPalette(product.material, seed, upholsteryOverride)
+  const palette = createMaterialPalette(
+    product.material,
+    seed,
+    upholsteryOverride,
+    accentOverride
+  )
 
   let group: THREE.Group
   switch (kind) {

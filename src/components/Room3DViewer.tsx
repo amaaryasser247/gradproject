@@ -342,7 +342,7 @@ export default function Room3DViewer({
     renderer.shadowMap.enabled = true
     renderer.shadowMap.type = THREE.PCFSoftShadowMap
     renderer.toneMapping = THREE.ACESFilmicToneMapping
-    renderer.toneMappingExposure = 1.06
+    renderer.toneMappingExposure = 0.94
     renderer.outputColorSpace = THREE.SRGBColorSpace
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2))
 
@@ -368,7 +368,7 @@ export default function Room3DViewer({
     envScene.dispose()
     pmremGenerator.dispose()
 
-    const camera = new THREE.PerspectiveCamera(48, initialW / initialH, 0.1, 45)
+    const camera = new THREE.PerspectiveCamera(54, initialW / initialH, 0.1, 45)
     cameraRef.current = camera
 
     const enclosure = buildRoomEnclosure(
@@ -735,7 +735,8 @@ export default function Room3DViewer({
         spec.isPreviewOnly,
         spec.kind,
         photoPalette?.upholsteryColor,
-        spec.dimensions
+        spec.dimensions,
+        photoPalette?.pillowAccentColor
       )
       const custom = customTransformsRef.current.get(spec.instanceId)
       if (custom) {
@@ -756,7 +757,13 @@ export default function Room3DViewer({
     }
 
     syncSelectionRing(selectedIdRef.current)
-  }, [roomType, sceneItems, photoPalette?.upholsteryColor, syncSelectionRing])
+  }, [
+    roomType,
+    sceneItems,
+    photoPalette?.upholsteryColor,
+    photoPalette?.pillowAccentColor,
+    syncSelectionRing,
+  ])
 
   if (webglError) {
     return (

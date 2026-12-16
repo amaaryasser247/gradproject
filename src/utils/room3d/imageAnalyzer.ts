@@ -3,6 +3,7 @@ export interface PhotoRoomPalette {
   accentWallColor: number
   floorColor: number
   upholsteryColor: number
+  pillowAccentColor: number
   rugColor: number
   isWarmMood: boolean
 }
@@ -43,21 +44,20 @@ function sampleRegionRgb(
   for (let y = yStart; y < yEnd; y++) {
     for (let x = xStart; x < xEnd; x++) {
       const idx = (y * width + x) * 4
-      rSum += data[idx] ?? 200
-      gSum += data[idx + 1] ?? 192
-      bSum += data[idx + 2] ?? 182
+      rSum += data[idx] ?? 185
+      gSum += data[idx + 1] ?? 172
+      bSum += data[idx + 2] ?? 158
       count++
     }
   }
 
-  if (count === 0) return { r: 230, g: 222, b: 210 }
+  if (count === 0) return { r: 210, g: 198, b: 184 }
   return { r: rSum / count, g: gSum / count, b: bSum / count }
 }
 
 /**
- * Extracts an architectural color & lighting palette from the user's uploaded
- * room photo so the Blender-style 3D room automatically inherits the real wall,
- * accent, floor, rug, and upholstery tones of their uploaded design.
+ * Extracts rich, faithful architectural tones from the uploaded room photo
+ * without washing them out to flat white.
  */
 export async function extractPhotoRoomPalette(
   imageUrl: string
@@ -83,16 +83,26 @@ export async function extractPhotoRoomPalette(
         ctx.drawImage(img, 0, 0, w, h)
         const pixels = ctx.getImageData(0, 0, w, h).data
 
-        const wallRaw = sampleRegionRgb(pixels, w, 4, 20, 4, 60)
-        const accentRaw = sampleRegionRgb(pixels, w, 12, 28, 16, 48)
-        const upholsteryRaw = sampleRegionRgb(pixels, w, 24, 38, 16, 48)
-        const floorRaw = sampleRegionRgb(pixels, w, 36, 46, 4, 60)
+        const wallRaw = sampleRegionRgb(pixels, w, 6, 20, 4, 60)
+        const accentRaw = sampleRegionRgb(pixels, w, 12, 26, 18, 46)
+        const upholsteryRaw = sampleRegionRgb(pixels, w, 24, 38, 18, 46)
+        const floorRaw = sampleRegionRgb(pixels, w, 37, 46, 4, 60)
 
-        // Lift slightly toward clean architectural plaster so shadows remain crisp
-        const wall = blendRgb(wallRaw, { r: 238, g: 231, b: 222 }, 0.35)
-        const accent = blendRgb(accentRaw, { r: 196, g: 178, b: 158 }, 0.25)
-        const upholstery = blendRgb(upholsteryRaw, { r: 232, g: 225, b: 215 }, 0.3)
-        const rug = blendRgb(floorRaw, { r: 225, g: 218, b: 208 }, 0.45)
+        // Keep true wall warmth and richness (only a gentle lift if very dark)
+        const wallLuma =
+          0.299 * wallRaw.r + 0.587 * wallRaw.g + 0.114 * wallRaw.b
+        const lift = wallLuma < 110 ? 0.24 : 0.1
+        const wall = blendRgb(wallRaw, { r: 224, g: 213, b: 199 }, lift)
+        const accent = blendRgb(accentRaw, { r: 175, g: 158, b: 140 }, 0.15)
+        const upholstery = blendRgb(upholsteryRaw, { r: 228, g: 219, b: 207 }, 0.2)
+        const rug = blendRgb(floorRaw, { r: 212, g: 201, b: 188 }, 0.35)
+
+        // Derive a deep contrasting accent for throw pillows & runner
+        const pillowAccent = {
+          r: Math.max(48, accent.r * 0.48),
+          g: Math.max(40, accent.g * 0.44),
+          b: Math.max(35, accent.b * 0.4),
+        }
 
         const isWarmMood = wallRaw.r >= wallRaw.b - 6
 
@@ -101,6 +111,11 @@ export async function extractPhotoRoomPalette(
           accentWallColor: rgbToHex(accent.r, accent.g, accent.b),
           floorColor: rgbToHex(floorRaw.r, floorRaw.g, floorRaw.b),
           upholsteryColor: rgbToHex(upholstery.r, upholstery.g, upholstery.b),
+          pillowAccentColor: rgbToHex(
+            pillowAccent.r,
+            pillowAccent.g,
+            pillowAccent.b
+          ),
           rugColor: rgbToHex(rug.r, rug.g, rug.b),
           isWarmMood,
         })

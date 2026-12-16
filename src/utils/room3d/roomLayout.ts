@@ -220,38 +220,76 @@ export function buildRoomEnclosure(
     crown.position.set(0, H - 0.035, wallT * 0.5 + 0.02)
     wg.add(crown)
 
-    // NORTH FEATURE WALL: Architectural framed plaster panel + vertical wood slats + brass trim
+    // NORTH FEATURE WALL: Architectural framed plaster paneling with subtle recessed shadow & warm trim
     if (id === "north") {
-      const centerW = Math.min(2.6, length * 0.44)
-      const panelH = H - 0.42
+      const centerW = Math.min(2.75, length * 0.47)
+      const panelH = H - 0.5
       const centerPanel = new THREE.Mesh(
-        new THREE.BoxGeometry(centerW, panelH, 0.03),
+        new THREE.BoxGeometry(centerW, panelH, 0.032),
         accentPanelMat
       )
-      centerPanel.position.set(0, H * 0.5 + 0.04, wallT * 0.5 + 0.015)
+      centerPanel.position.set(0, H * 0.5 + 0.02, wallT * 0.5 + 0.016)
       centerPanel.receiveShadow = true
       wg.add(centerPanel)
 
-      // Subtle brass vertical inlay strips bordering center feature panel
-      for (const sx of [-1, 1]) {
-        const inlay = new THREE.Mesh(
-          new THREE.BoxGeometry(0.018, panelH, 0.036),
-          brassMat
-        )
-        inlay.position.set(sx * (centerW * 0.5 + 0.012), H * 0.5 + 0.04, wallT * 0.5 + 0.018)
-        wg.add(inlay)
+      // Architectural recessed picture-frame molding border around center panel
+      const frameT = 0.055
+      const frameD = 0.046
+      const topBar = new THREE.Mesh(
+        new THREE.BoxGeometry(centerW + frameT * 2, frameT, frameD),
+        baseboardMat
+      )
+      topBar.position.set(0, H * 0.5 + 0.02 + panelH * 0.5, wallT * 0.5 + 0.024)
+      topBar.castShadow = true
+      wg.add(topBar)
 
-        // Vertical architectural wood slats flanking both sides
-        const slatStart = centerW * 0.5 + 0.14
-        const slatCount = 7
+      const botBar = topBar.clone()
+      botBar.position.y = H * 0.5 + 0.02 - panelH * 0.5
+      wg.add(botBar)
+
+      for (const sx of [-1, 1]) {
+        const sideBar = new THREE.Mesh(
+          new THREE.BoxGeometry(frameT, panelH, frameD),
+          baseboardMat
+        )
+        sideBar.position.set(
+          sx * (centerW * 0.5 + frameT * 0.5),
+          H * 0.5 + 0.02,
+          wallT * 0.5 + 0.024
+        )
+        sideBar.castShadow = true
+        wg.add(sideBar)
+
+        // Subtle warm LED wall-wash strip tucked beside the feature frame
+        const wallLedMat = new THREE.MeshStandardMaterial({
+          color: 0xffe6c0,
+          emissive: new THREE.Color(0xffbe6b),
+          emissiveIntensity: 1.4,
+          roughness: 0.3,
+        })
+        const wallLed = new THREE.Mesh(
+          new THREE.BoxGeometry(0.016, panelH * 0.88, 0.018),
+          wallLedMat
+        )
+        wallLed.position.set(
+          sx * (centerW * 0.5 + frameT + 0.02),
+          H * 0.5 + 0.02,
+          wallT * 0.5 + 0.012
+        )
+        wallLed.userData.preserveEmissive = true
+        wg.add(wallLed)
+
+        // Refined vertical wood slats outside the feature frame
+        const slatStart = centerW * 0.5 + 0.24
+        const slatCount = 5
         for (let s = 0; s < slatCount; s++) {
-          const xPos = sx * (slatStart + s * 0.095)
+          const xPos = sx * (slatStart + s * 0.11)
           if (Math.abs(xPos) > length * 0.46) continue
           const slat = new THREE.Mesh(
-            new THREE.BoxGeometry(0.042, H - 0.2, 0.032),
+            new THREE.BoxGeometry(0.044, H - 0.24, 0.03),
             slatWoodMat
           )
-          slat.position.set(xPos, H * 0.5, wallT * 0.5 + 0.016)
+          slat.position.set(xPos, H * 0.5, wallT * 0.5 + 0.015)
           slat.castShadow = true
           slat.receiveShadow = true
           wg.add(slat)
@@ -560,20 +598,21 @@ export function buildRoomLighting(
   const setMood = (mood: LightingMoodId) => {
     if (mood === "daylight") {
       hemi.color.setHex(0xffffff)
-      hemi.groundColor.setHex(0xdcd3c8)
-      hemi.intensity = 1.1
-      keyLight.color.setHex(0xfff9f0)
-      keyLight.intensity = 1.8
-      chandelierLight.intensity = 0.65
-      fillLight.intensity = 0.6
-    } else {
-      hemi.color.setHex(0xfff3df)
-      hemi.groundColor.setHex(0xb8a38c)
-      hemi.intensity = 0.72
-      keyLight.color.setHex(0xffe7c7)
-      keyLight.intensity = 1.35
-      chandelierLight.intensity = 1.65
+      hemi.groundColor.setHex(0xcfc4b6)
+      hemi.intensity = 0.78
+      keyLight.color.setHex(0xfff7ec)
+      keyLight.intensity = 1.45
+      chandelierLight.intensity = 0.45
       fillLight.intensity = 0.35
+    } else {
+      // Rich, high-contrast warm architectural lighting (no washed-out white glare)
+      hemi.color.setHex(0xffe9cc)
+      hemi.groundColor.setHex(0x7c6a58)
+      hemi.intensity = 0.42
+      keyLight.color.setHex(0xffddb3)
+      keyLight.intensity = 1.15
+      chandelierLight.intensity = 1.45
+      fillLight.intensity = 0.22
     }
   }
 
@@ -588,9 +627,11 @@ export function getCameraPreset(
   const { width: W, depth: D, height: H } = roomSize
 
   if (preset === "inside") {
+    // True interior eye-level architectural render view — fills the viewport
+    // without showing awkward cutaway wall edges.
     return {
-      position: new THREE.Vector3(W * 0.32, 1.48, D * 0.38),
-      target: new THREE.Vector3(-W * 0.08, 0.92, -D * 0.24),
+      position: new THREE.Vector3(W * 0.14, 1.38, D * 0.44),
+      target: new THREE.Vector3(-0.08, 0.96, -D * 0.38),
     }
   }
 
@@ -905,26 +946,34 @@ export function clampToRoomBounds(
 
 function mapBoundingBoxToFloor(
   bbox: BoundingBox,
+  kind: FurnitureKind,
   roomSize: RoomSize
 ): { x: number; z: number; rotY: number } {
   const cx = bbox.x + bbox.width * 0.5 // 0 = left (-X), 1 = right (+X)
   const bottomY = bbox.y + bbox.height // ~0.4 = back wall (-Z), ~0.95 = front (+Z)
 
-  const usableW = Math.max(1, roomSize.width - 0.8)
-  const usableD = Math.max(1, roomSize.depth - 0.8)
+  const usableW = Math.max(1, roomSize.width - 0.9)
+  const usableD = Math.max(1, roomSize.depth - 0.9)
+
+  // Hero back-wall pieces (Bed, Sofa) anchor cleanly against the North feature wall
+  if (kind === "bed") {
+    return {
+      x: Math.max(-0.55, Math.min(0.55, (cx - 0.5) * usableW * 0.5)),
+      z: -roomSize.depth * 0.5 + 1.18,
+      rotY: 0,
+    }
+  }
 
   const x = (cx - 0.5) * usableW
-  // Map typical interior photo vertical floor range [0.45..0.95] -> [-0.45..+0.42] of room depth
-  const depthNorm = Math.max(0, Math.min(1, (bottomY - 0.42) / 0.53))
-  const z = (depthNorm - 0.52) * usableD
+  const depthNorm = Math.max(0, Math.min(1, (bottomY - 0.45) / 0.5))
+  const z = (depthNorm - 0.62) * usableD
 
-  // Orient wall-adjacent furniture inward toward the room center
   let rotY = 0
   if (cx < 0.24) {
     rotY = Math.PI / 2 // Against West wall -> face East
-  } else if (cx > 0.76) {
+  } else if (cx > 0.78 && kind !== "table") {
     rotY = -Math.PI / 2 // Against East wall -> face West
-  } else if (depthNorm > 0.78) {
+  } else if (depthNorm > 0.82) {
     rotY = Math.PI // Near South foreground -> face North
   }
 
@@ -963,7 +1012,7 @@ export function computeFurniturePlacements(
     let rotY: number
 
     if (item.boundingBox) {
-      const mapped = mapBoundingBoxToFloor(item.boundingBox, roomSize)
+      const mapped = mapBoundingBoxToFloor(item.boundingBox, item.kind, roomSize)
       x = mapped.x
       z = mapped.z
       rotY = mapped.rotY
