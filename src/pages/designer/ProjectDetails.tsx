@@ -1,6 +1,13 @@
-import { useCallback, useMemo, useState, type SyntheticEvent } from "react"
+import {
+  Suspense,
+  lazy,
+  useCallback,
+  useMemo,
+  useState,
+  type SyntheticEvent,
+} from "react"
 import { useNavigate, useParams } from "react-router-dom"
-import { Sparkles, X } from "lucide-react"
+import { Box, Image as ImageIcon, Sparkles, X } from "lucide-react"
 import {
   calculateCatalogTotals,
   formatCurrency,
@@ -13,6 +20,12 @@ import {
 import DetectedItemsList from "@/components/DetectedItemsList"
 import { optimizeImage } from "@/utils/image"
 import type { MatchedProduct, ProjectSelectedProduct } from "@/schemas/api"
+
+const Room3DViewer = lazy(() => import("@/components/Room3DViewer"))
+
+function prefetchRoom3DViewer(): void {
+  void import("@/components/Room3DViewer")
+}
 
 export default function ProjectDetails() {
   const navigate = useNavigate()
@@ -38,6 +51,7 @@ export default function ProjectDetails() {
   >(null)
   const [expandedItem, setExpandedItem] = useState<string | null>(null)
   const [viewProduct, setViewProduct] = useState<MatchedProduct | null>(null)
+  const [viewMode, setViewMode] = useState<"2d" | "3d">("2d")
 
   const initialSelectedMatched = useMemo(() => {
     const map: Record<string, boolean> = {}
@@ -186,15 +200,52 @@ export default function ProjectDetails() {
 
       {/* AI Detection Results */}
       <div className="rounded-2xl bg-card p-6 shadow-sm">
-        <div className="mb-6 flex items-center gap-3">
-          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-accent/15 text-accent">
-            <Sparkles size={18} aria-hidden="true" />
+        <div className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex items-center gap-3">
+            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-accent/15 text-accent">
+              <Sparkles size={18} aria-hidden="true" />
+            </div>
+            <div>
+              <h2 className="text-xl font-semibold">AI Detection Results</h2>
+              <p className="text-sm text-muted-foreground">
+                {detectedItems.length} items identified
+              </p>
+            </div>
           </div>
-          <div>
-            <h2 className="text-xl font-semibold">AI Detection Results</h2>
-            <p className="text-sm text-muted-foreground">
-              {detectedItems.length} items identified
-            </p>
+
+          <div
+            className="inline-flex w-fit items-center rounded-full bg-muted p-1 border border-border"
+            role="group"
+            aria-label="Room visualization mode"
+          >
+            <button
+              type="button"
+              aria-pressed={viewMode === "2d"}
+              onClick={() => setViewMode("2d")}
+              className={`inline-flex items-center gap-1.5 rounded-full px-4 py-1.5 text-xs font-semibold transition ${
+                viewMode === "2d"
+                  ? "bg-accent text-white shadow-xs"
+                  : "text-muted-foreground hover:text-foreground"
+              }`}
+            >
+              <ImageIcon size={14} aria-hidden="true" />
+              2D Detection
+            </button>
+            <button
+              type="button"
+              aria-pressed={viewMode === "3d"}
+              onMouseEnter={prefetchRoom3DViewer}
+              onFocus={prefetchRoom3DViewer}
+              onClick={() => setViewMode("3d")}
+              className={`inline-flex items-center gap-1.5 rounded-full px-4 py-1.5 text-xs font-semibold transition ${
+                viewMode === "3d"
+                  ? "bg-accent text-white shadow-xs"
+                  : "text-muted-foreground hover:text-foreground"
+              }`}
+            >
+              <Box size={14} aria-hidden="true" />
+              3D Room View
+            </button>
           </div>
         </div>
 
@@ -206,6 +257,24 @@ export default function ProjectDetails() {
                 Loading analysis image...
               </p>
             </div>
+          ) : viewMode === "3d" ? (
+            <Suspense
+              fallback={
+                <div className="w-full aspect-video rounded-2xl bg-muted border border-border flex flex-col items-center justify-center gap-3">
+                  <div className="w-10 h-10 rounded-full border-4 border-accent border-t-transparent animate-spin" />
+                  <p className="text-sm font-medium text-muted-foreground">
+                    Loading 3D Room Viewer...
+                  </p>
+                </div>
+              }
+            >
+              <Room3DViewer
+                roomType={project?.roomType}
+                detectedItems={detectedItems}
+                selectedProducts={products}
+                onSelectProduct={handleViewProduct}
+              />
+            </Suspense>
           ) : (
             <img
               src={optimizeImage(
