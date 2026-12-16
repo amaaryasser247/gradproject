@@ -2,7 +2,7 @@ import { useState } from "react"
 import axios from "axios"
 import { useForm } from "react-hook-form"
 import { zodResolver } from "@hookform/resolvers/zod"
-import { Mail, Lock } from "lucide-react"
+import { Mail, Lock, Eye, EyeOff } from "lucide-react"
 import { Link, useLocation, useNavigate } from "react-router-dom"
 import { getApiErrorMessage } from "@/services/api"
 import { loginUser } from "@/services/authService"
@@ -24,6 +24,7 @@ export default function Login() {
   const location = useLocation()
   const { login } = useAuth()
   const [submitError, setSubmitError] = useState("")
+  const [showPassword, setShowPassword] = useState(false)
 
   const fromState = (location.state as LocationState | null)?.from
   const fromPath = fromState?.pathname
@@ -129,8 +130,8 @@ export default function Login() {
             </label>
 
             <div
-              className={`mt-2 flex items-center bg-card rounded-xl px-4 py-3 shadow-sm ${
-                errors.email ? "ring-1 ring-red-400" : ""
+              className={`mt-2 flex items-center bg-card border rounded-xl px-4 py-3 shadow-xs transition-all focus-within:border-accent focus-within:ring-2 focus-within:ring-accent/20 ${
+                errors.email ? "border-red-400 ring-1 ring-red-400" : "border-border"
               }`}
             >
               <Mail size={18} className="text-muted-foreground mr-3" />
@@ -157,14 +158,14 @@ export default function Login() {
             </label>
 
             <div
-              className={`mt-2 flex items-center bg-card rounded-xl px-4 py-3 shadow-sm ${
-                errors.password ? "ring-1 ring-red-400" : ""
+              className={`mt-2 flex items-center bg-card border rounded-xl px-4 py-3 shadow-xs transition-all focus-within:border-accent focus-within:ring-2 focus-within:ring-accent/20 ${
+                errors.password ? "border-red-400 ring-1 ring-red-400" : "border-border"
               }`}
             >
-              <Lock size={18} className="text-muted-foreground mr-3" />
+              <Lock size={18} className="text-muted-foreground mr-3 shrink-0" />
               <input
                 id="login-password"
-                type="password"
+                type={showPassword ? "text" : "password"}
                 placeholder="Enter your password"
                 aria-invalid={!!errors.password}
                 aria-describedby={
@@ -173,6 +174,14 @@ export default function Login() {
                 {...register("password")}
                 className="outline-none w-full bg-transparent"
               />
+              <button
+                type="button"
+                onClick={() => setShowPassword((prev) => !prev)}
+                className="ml-2 p-1 text-muted-foreground hover:text-foreground transition"
+                aria-label={showPassword ? "Hide password" : "Show password"}
+              >
+                {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
+              </button>
             </div>
             {errors.password && (
               <p id="login-password-error" className="text-red-500 text-xs mt-1.5">

@@ -15,6 +15,8 @@ import {
   FileText,
   Image,
   MessageCircle,
+  Eye,
+  EyeOff,
 } from "lucide-react"
 import { getApiErrorMessage } from "@/services/api"
 import { registerUser } from "@/services/authService"
@@ -36,6 +38,7 @@ export default function SignUp() {
   const { login } = useAuth()
   const [logoPreview, setLogoPreview] = useState("")
   const [submitError, setSubmitError] = useState("")
+  const [showPassword, setShowPassword] = useState(false)
 
   const {
     register,
@@ -289,14 +292,14 @@ export default function SignUp() {
                 Password
               </label>
               <div
-                className={`mt-2 flex items-center bg-card rounded-xl px-4 py-3 shadow-sm ${
-                  errors.password ? "ring-1 ring-red-400" : ""
+                className={`mt-2 flex items-center bg-card border rounded-xl px-4 py-3 shadow-xs transition-all focus-within:border-accent focus-within:ring-2 focus-within:ring-accent/20 ${
+                  errors.password ? "border-red-400 ring-1 ring-red-400" : "border-border"
                 }`}
               >
-                <Lock size={18} className="text-gray-400 mr-3" />
+                <Lock size={18} className="text-gray-400 mr-3 shrink-0" />
                 <input
                   id="signup-password"
-                  type="password"
+                  type={showPassword ? "text" : "password"}
                   placeholder="Create a password"
                   aria-invalid={!!errors.password}
                   aria-describedby={
@@ -305,6 +308,14 @@ export default function SignUp() {
                   {...register("password")}
                   className="w-full outline-none bg-transparent"
                 />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((prev) => !prev)}
+                  className="ml-2 p-1 text-muted-foreground hover:text-foreground transition"
+                  aria-label={showPassword ? "Hide password" : "Show password"}
+                >
+                  {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
+                </button>
               </div>
               {errors.password && (
                 <p
@@ -541,25 +552,21 @@ export default function SignUp() {
             )}
           </div>
 
-          <div className="mt-6 flex items-center gap-5 text-lg">
+          <div className="mt-6 flex items-start gap-3.5 text-sm">
             <input
               id="signup-agreed"
               type="checkbox"
               aria-invalid={!!errors.agreed}
               aria-describedby={errors.agreed ? "signup-agreed-error" : undefined}
               {...register("agreed")}
-              className="w-6 h-6 accent-[#d97757] cursor-pointer"
+              className="mt-0.5 w-5 h-5 accent-[#d97757] cursor-pointer shrink-0"
             />
-            <p className="leading-relaxed">
+            <label htmlFor="signup-agreed" className="leading-relaxed text-muted-foreground cursor-pointer">
               I agree to the{" "}
-              <span className="text-accent font-semibold cursor-pointer">
-                Terms of Service
-              </span>{" "}
+              <span className="text-accent font-semibold">Terms of Service</span>{" "}
               and{" "}
-              <span className="text-accent font-semibold cursor-pointer">
-                Privacy Policy
-              </span>
-            </p>
+              <span className="text-accent font-semibold">Privacy Policy</span>
+            </label>
           </div>
           {errors.agreed && (
             <p id="signup-agreed-error" className="text-red-500 text-xs mt-1.5">
@@ -574,7 +581,7 @@ export default function SignUp() {
           <button
             type="submit"
             disabled={isSubmitting}
-            className="w-full mt-8 bg-accent text-white py-6 text-2xl rounded-full font-bold shadow-2xl hover:opacity-90 transition flex items-center justify-center disabled:opacity-60"
+            className="w-full mt-8 bg-accent hover:bg-accent-hover text-white py-4 text-lg rounded-full font-semibold shadow-lg transition flex items-center justify-center disabled:opacity-60"
           >
             {isSubmitting ? "Creating Account..." : "Create Account"}
           </button>

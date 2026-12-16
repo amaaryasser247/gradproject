@@ -1,5 +1,6 @@
 import { memo, useDeferredValue, useMemo, useState } from "react"
 import { Link, useNavigate } from "react-router-dom"
+import { Armchair, Search, Sparkles, Star } from "lucide-react"
 import NavbarUserMenu from "@/components/NavbarUserMenu"
 import { useProductsQuery } from "@/queries/products"
 import { useCategoriesQuery } from "@/queries/categories"
@@ -19,14 +20,7 @@ interface StarRatingProps {
 function StarRating({ rating }: StarRatingProps) {
   return (
     <div className="flex items-center gap-1">
-      <svg
-        xmlns="http://www.w3.org/2000/svg"
-        className="w-4 h-4 text-accent"
-        viewBox="0 0 20 20"
-        fill="currentColor"
-      >
-        <path d="M9.049 2.927c.3-.921 1.603-.921 1.902 0l1.07 3.292a1 1 0 00.95.69h3.462c.969 0 1.371 1.24.588 1.81l-2.8 2.034a1 1 0 00-.364 1.118l1.07 3.292c.3.921-.755 1.688-1.54 1.118l-2.8-2.034a1 1 0 00-1.175 0l-2.8 2.034c-.784.57-1.838-.197-1.539-1.118l1.07-3.292a1 1 0 00-.364-1.118L2.98 8.72c-.783-.57-.38-1.81.588-1.81h3.461a1 1 0 00.951-.69l1.07-3.292z" />
-      </svg>
+      <Star size={15} className="text-accent fill-accent" aria-hidden="true" />
       <span className="text-sm font-semibold text-foreground">{rating}</span>
     </div>
   )
@@ -131,13 +125,15 @@ export default function Store() {
 
   return (
     <div className="bg-background min-h-screen font-sans text-foreground">
-      <nav className="sticky top-0 z-50 bg-card shadow-sm">
-        <div className="max-w-7xl mx-auto px-6 py-4 flex items-center justify-between">
-          <Link to="/" className="flex items-center gap-3">
-            <div className="w-10 h-10 bg-accent/20 rounded-full flex items-center justify-center text-accent font-bold">
+      <nav className="sticky top-0 z-50 bg-card/85 backdrop-blur-md border-b border-border/80">
+        <div className="max-w-7xl mx-auto px-6 py-3.5 flex items-center justify-between gap-4">
+          <Link to="/" className="flex items-center gap-3 shrink-0">
+            <div className="w-10 h-10 bg-accent/15 rounded-full flex items-center justify-center text-accent font-bold">
               ✦
             </div>
-            <h1 className="text-lg font-semibold tracking-wide">CASA MOOD</h1>
+            <span className="font-serif text-lg font-bold tracking-wider text-foreground">
+              CASA MOOD
+            </span>
           </Link>
 
           <ul className="hidden md:flex items-center gap-10 text-muted-foreground font-medium">
@@ -177,7 +173,8 @@ export default function Store() {
         style={{ background: "linear-gradient(135deg,#c76f56,#5e6b5f)" }}
       >
         <div className="inline-flex items-center gap-2 bg-card/20 text-white px-4 py-2 rounded-full text-sm mb-4">
-          ✦ Verified Egyptian Furniture Vendors
+          <Sparkles size={15} aria-hidden="true" />
+          Verified Egyptian Furniture Vendors
         </div>
         <h1 className="text-4xl md:text-5xl font-bold text-white">
           Furniture Store
@@ -190,33 +187,26 @@ export default function Store() {
       <div className="max-w-7xl mx-auto px-6 py-10">
         <div className="flex flex-col sm:flex-row gap-4 mb-8">
           <div className="relative flex-1">
-            <svg
-              xmlns="http://www.w3.org/2000/svg"
-              className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400"
-              fill="none"
-              viewBox="0 0 24 24"
-              stroke="currentColor"
-            >
-              <path
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                strokeWidth={2}
-                d="M21 21l-4.35-4.35M17 11A6 6 0 1 1 5 11a6 6 0 0 1 12 0z"
-              />
-            </svg>
+            <Search
+              size={17}
+              className="absolute left-4 top-1/2 -translate-y-1/2 text-muted-foreground"
+              aria-hidden="true"
+            />
             <input
               type="text"
+              aria-label="Search store products"
               placeholder="Search products..."
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              className="w-full pl-11 pr-4 py-3 bg-card rounded-xl shadow-sm border border-transparent focus:outline-none focus:ring-2 focus:ring-[#d97757]/40 text-foreground"
+              className="w-full pl-11 pr-4 py-3 bg-card rounded-xl shadow-xs border border-border focus:outline-none focus:border-accent focus:ring-2 focus:ring-accent/20 text-foreground"
             />
           </div>
 
           <select
+            aria-label="Sort products"
             value={sortBy}
             onChange={(e) => setSortBy(e.target.value)}
-            className="px-5 py-3 bg-card rounded-xl shadow-sm border border-transparent focus:outline-none focus:ring-2 focus:ring-[#d97757]/40 text-foreground font-medium"
+            className="px-5 py-3 bg-card rounded-xl shadow-xs border border-border focus:outline-none focus:border-accent focus:ring-2 focus:ring-accent/20 text-foreground font-medium"
           >
             <option value="default">Sort: Default</option>
             <option value="price-asc">Price: Low → High</option>
@@ -254,10 +244,14 @@ export default function Store() {
             ))}
           </div>
         ) : (
-          <div className="text-center py-24 text-gray-400">
-            <div className="text-6xl mb-4">🪑</div>
-            <p className="text-lg font-medium">No products found</p>
-            <p className="text-sm mt-2">Try a different search or category</p>
+          <div className="text-center py-24 text-muted-foreground">
+            <div className="w-16 h-16 mx-auto mb-4 rounded-2xl bg-muted flex items-center justify-center text-accent">
+              <Armchair size={32} aria-hidden="true" />
+            </div>
+            <p className="text-lg font-semibold text-foreground">
+              No products found
+            </p>
+            <p className="text-sm mt-1">Try a different search or category</p>
           </div>
         )}
       </div>
