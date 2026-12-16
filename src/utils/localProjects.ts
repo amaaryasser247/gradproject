@@ -1,6 +1,5 @@
 import { z } from "zod"
 import {
-  projectDetailSchema,
   proposalSchema,
   type CatalogRecord,
   type DetectedObjectItem,
@@ -73,7 +72,48 @@ async function fileToDataUrl(file: File | null | undefined): Promise<string> {
   })
 }
 
-const storedProjectsSchema = z.array(projectDetailSchema).catch([])
+const matchedProductStoredSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  price: z.number(),
+  vendor: z.string(),
+  category: z.string(),
+  material: z.string(),
+  dimensions: z.string(),
+  description: z.string(),
+  imageUrl: z.string(),
+  image: z.string(),
+  similarity: z.number(),
+})
+
+const detectedObjectStoredSchema = z.object({
+  id: z.string(),
+  label: z.string(),
+  category: z.string(),
+  cropUrl: z.string(),
+  matchedProducts: z.array(matchedProductStoredSchema),
+})
+
+const selectedProductStoredSchema = matchedProductStoredSchema.extend({
+  quantity: z.number(),
+  mapKey: z.string(),
+  sku: z.string(),
+})
+
+const localProjectStoredSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  roomType: z.string(),
+  imageUrl: z.string(),
+  detection_Image_Url: z.string(),
+  status: z.number(),
+  customerBudget: z.number(),
+  createdAt: z.string(),
+  detectedObjects: z.array(detectedObjectStoredSchema),
+  selectedProducts: z.array(selectedProductStoredSchema),
+})
+
+const storedProjectsSchema = z.array(localProjectStoredSchema).catch([])
 const storedProposalsSchema = z.record(z.string(), proposalSchema).catch({})
 
 export function getLocalProjects(): ProjectDetail[] {

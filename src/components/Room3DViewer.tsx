@@ -157,8 +157,8 @@ export default function Room3DViewer({
   const lightingMoodRef = useRef<LightingMoodId>(lightingMood)
 
   const sceneItems = useMemo(
-    () => resolveSceneItems(detectedItems, selectedProducts),
-    [detectedItems, selectedProducts]
+    () => resolveSceneItems(detectedItems, selectedProducts, roomType),
+    [detectedItems, selectedProducts, roomType]
   )
   const isShowingPreview =
     selectedProducts.length === 0 && detectedItems.length > 0
@@ -742,7 +742,8 @@ export default function Room3DViewer({
         spec.instanceId,
         spec.isPreviewOnly,
         spec.kind,
-        photoPalette?.upholsteryColor
+        photoPalette?.upholsteryColor,
+        spec.dimensions
       )
       const custom = customTransformsRef.current.get(spec.instanceId)
       if (custom) {

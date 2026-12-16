@@ -110,8 +110,8 @@ export function inferFurnitureKind(
 ): FurnitureKind {
   const text = `${category ?? ""} ${name ?? ""}`.toLowerCase()
 
+  if (/\b(beds?|mattress|bunk|cot|headboard)\b/.test(text)) return "bed"
   if (/\b(sofas?|couch|sectional|loveseat|settee)\b/.test(text)) return "sofa"
-  if (/\b(beds?|mattress|bunk|cot)\b/.test(text)) return "bed"
   if (/\b(desks?|vanity|dressing|workstation|study table)\b/.test(text)) {
     return "desk"
   }
@@ -936,10 +936,12 @@ export function buildFurnitureModel(
   instanceId: string,
   isPreviewOnly = false,
   overrideKind?: FurnitureKind,
-  upholsteryOverride?: number
+  upholsteryOverride?: number,
+  overrideDimensions?: DimensionsMeters
 ): { group: THREE.Group; meta: FurnitureMetadata } {
   const kind = overrideKind ?? inferFurnitureKind(product.category, product.name)
-  const dimensions = parseDimensionsMeters(product.dimensions, kind)
+  const dimensions =
+    overrideDimensions ?? parseDimensionsMeters(product.dimensions, kind)
   const seed = hashString(`${product.id}-${product.name}`)
   const palette = createMaterialPalette(product.material, seed, upholsteryOverride)
 

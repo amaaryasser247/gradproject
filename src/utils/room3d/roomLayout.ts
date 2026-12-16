@@ -624,7 +624,8 @@ const MAX_INSTANCES_PER_PRODUCT = 4
 
 export function resolveSceneItems(
   detectedItems: DetectedObjectItem[],
-  selectedProducts: ProjectSelectedProduct[]
+  selectedProducts: ProjectSelectedProduct[],
+  roomType?: string
 ): SceneFurnitureSpec[] {
   const specs: SceneFurnitureSpec[] = []
 
@@ -646,37 +647,103 @@ export function resolveSceneItems(
         })
       }
     }
-    return specs
+  } else {
+    for (const item of detectedItems) {
+      const topMatch = item.matchedProducts[0]
+      const product: MatchedProduct = topMatch ?? {
+        id: `detected-${item.id}`,
+        name: item.label,
+        price: 0,
+        vendor: "Detected Item",
+        category: item.category,
+        material: "",
+        dimensions: "",
+        description:
+          "Detected from your 2D room image. Select a matched product below to price it.",
+        imageUrl: item.cropUrl,
+        image: item.cropUrl,
+        similarity: 1,
+      }
+      const kind = inferFurnitureKind(
+        `${item.label} ${item.category} ${topMatch?.category ?? ""}`,
+        product.name
+      )
+      const dimensions = parseDimensionsMeters(product.dimensions, kind)
+      if ((roomType ?? "").toLowerCase().includes("bedroom") && kind === "table") {
+        dimensions.width = 0.56
+        dimensions.depth = 0.46
+        dimensions.height = 0.52
+      }
+      specs.push({
+        instanceId: `preview-${item.id}`,
+        product,
+        kind,
+        dimensions,
+        isPreviewOnly: true,
+      })
+    }
   }
 
-  for (const item of detectedItems) {
-    const topMatch = item.matchedProducts[0]
-    const product: MatchedProduct = topMatch ?? {
-      id: `detected-${item.id}`,
-      name: item.label,
-      price: 0,
-      vendor: "Detected Item",
-      category: item.category,
-      material: "",
-      dimensions: "",
-      description:
-        "Detected from your 2D room image. Select a matched product below to price it.",
-      imageUrl: item.cropUrl,
-      image: item.cropUrl,
-      similarity: 1,
+  // Ensure every room type always has its core architectural furniture pieces
+  // (e.g., a Bedroom always has a Bed + twin Nightstands + Vanity + Lamp + Plant)
+  // even if the backend returned sparse detections or only 1 product is checked.
+  const lower = (roomType ?? "").toLowerCase()
+  const requiredKinds: Array<{ kind: FurnitureKind; label: string; count: number }> =
+    lower.includes("bedroom")
+      ? [
+          { kind: "bed", label: "Luxury Platform Bed", count: 1 },
+          { kind: "table", label: "Bedside Nightstand", count: 2 },
+          { kind: "desk", label: "Vanity Desk & Mirror", count: 1 },
+          { kind: "lamp", label: "Ambient Floor Lamp", count: 1 },
+          { kind: "decor", label: "Indoor Plant", count: 1 },
+        ]
+      : lower.includes("office")
+        ? [
+            { kind: "desk", label: "Executive Desk", count: 1 },
+            { kind: "chair", label: "Ergonomic Chair", count: 1 },
+            { kind: "storage", label: "Office Credenza", count: 1 },
+            { kind: "lamp", label: "Floor Lamp", count: 1 },
+            { kind: "decor", label: "Indoor Plant", count: 1 },
+          ]
+        : [
+            { kind: "sofa", label: "Modern Sofa", count: 1 },
+            { kind: "table", label: "Marble Coffee Table", count: 1 },
+            { kind: "chair", label: "Accent Armchair", count: 1 },
+            { kind: "lamp", label: "Floor Lamp", count: 1 },
+            { kind: "storage", label: "Media Console", count: 1 },
+            { kind: "decor", label: "Indoor Plant", count: 1 },
+          ]
+
+  for (const req of requiredKinds) {
+    const existingCount = specs.filter((s) => s.kind === req.kind).length
+    for (let i = existingCount; i < req.count; i++) {
+      const dims = parseDimensionsMeters(undefined, req.kind)
+      // Keep nightstands compact
+      if (lower.includes("bedroom") && req.kind === "table") {
+        dims.width = 0.56
+        dims.depth = 0.46
+        dims.height = 0.52
+      }
+      specs.push({
+        instanceId: `staged-${req.kind}-${i}`,
+        product: {
+          id: `staged-${req.kind}-${i}`,
+          name: req.label,
+          price: 0,
+          vendor: "Room Staging",
+          category: req.kind,
+          material: "",
+          dimensions: "",
+          description: "Architectural room staging piece matching your room type.",
+          imageUrl: "",
+          image: "",
+          similarity: 1,
+        },
+        kind: req.kind,
+        dimensions: dims,
+        isPreviewOnly: true,
+      })
     }
-    const kind = inferFurnitureKind(
-      `${item.label} ${item.category} ${topMatch?.category ?? ""}`,
-      product.name
-    )
-    const dimensions = parseDimensionsMeters(product.dimensions, kind)
-    specs.push({
-      instanceId: `preview-${item.id}`,
-      product,
-      kind,
-      dimensions,
-      isPreviewOnly: true,
-    })
   }
 
   return specs
