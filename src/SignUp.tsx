@@ -18,6 +18,8 @@ import {
 } from "lucide-react"
 import { getApiErrorMessage } from "./services/api"
 import { registerUser } from "./services/authService"
+import { getRoleHomePath } from "@/auth/AuthContext"
+import { useAuth } from "@/auth/useAuth"
 import {
   buildRegisterFormData,
   registerSchema,
@@ -29,6 +31,7 @@ type VendorErrors = FieldErrors<Extract<RegisterInput, { role: "vendor" }>>
 
 export default function SignUp() {
   const navigate = useNavigate()
+  const { login } = useAuth()
   const [logoPreview, setLogoPreview] = useState("")
   const [submitError, setSubmitError] = useState("")
 
@@ -87,21 +90,14 @@ export default function SignUp() {
 
     try {
       const result = await registerUser(formData)
-      localStorage.setItem(
-        "casamood_user",
-        JSON.stringify({
-          fullName: values.fullName,
-          email: values.email,
-          role: values.role,
-        })
-      )
+      const user = login({
+        token: result.data.token,
+        role: result.data.role ?? values.role,
+        fullName: result.data.fullName ?? values.fullName,
+        email: result.data.email ?? values.email,
+      })
 
-      const userRole = result.data.role?.toLowerCase() ?? values.role
-      if (userRole === "vendor") {
-        navigate("/vendor/products")
-      } else {
-        navigate("/")
-      }
+      navigate(getRoleHomePath(user?.role ?? values.role), { replace: true })
     } catch (error: unknown) {
       // Backend returns an empty 500 when the email already exists
       if (axios.isAxiosError(error) && error.response?.status === 500) {

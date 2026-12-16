@@ -1,5 +1,6 @@
 import axios from "axios"
 import { env } from "@/config/env"
+import { clearAuthStorage, getToken } from "@/auth/tokenStorage"
 
 const api = axios.create({
   baseURL: env.VITE_API_URL,
@@ -7,7 +8,7 @@ const api = axios.create({
 
 api.interceptors.request.use(
   (config) => {
-    const token = localStorage.getItem("token")
+    const token = getToken()
     if (token) {
       config.headers.Authorization = `Bearer ${token}`
     }
@@ -20,8 +21,7 @@ api.interceptors.response.use(
   (response) => response,
   (error: unknown) => {
     if (axios.isAxiosError(error) && error.response?.status === 401) {
-      localStorage.removeItem("token")
-      localStorage.removeItem("refreshToken")
+      clearAuthStorage()
       window.location.href = "/login"
     }
     return Promise.reject(error)

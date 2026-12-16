@@ -3,18 +3,31 @@ import axios from "axios"
 import { useForm } from "react-hook-form"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { Mail, Lock } from "lucide-react"
-import { Link, useNavigate } from "react-router-dom"
+import { Link, useLocation, useNavigate } from "react-router-dom"
 import { getApiErrorMessage } from "./services/api"
 import { loginUser } from "./services/authService"
+import { getRoleHomePath } from "@/auth/AuthContext"
+import { useAuth } from "@/auth/useAuth"
 import {
   loginSchema,
   type LoginInput,
   type LoginValues,
 } from "@/schemas/auth.schema"
 
+interface LocationState {
+  from?: { pathname?: string; search?: string; hash?: string }
+}
+
 export default function Login() {
   const navigate = useNavigate()
+  const location = useLocation()
+  const { login } = useAuth()
   const [submitError, setSubmitError] = useState("")
+
+  const fromState = (location.state as LocationState | null)?.from
+  const fromPath = fromState?.pathname
+    ? `${fromState.pathname}${fromState.search ?? ""}${fromState.hash ?? ""}`
+    : null
 
   const {
     register,
@@ -29,8 +42,17 @@ export default function Login() {
     setSubmitError("")
     try {
       const { data } = await loginUser(values)
-      const role = data.role?.toLowerCase()
-      navigate(role === "vendor" ? "/vendor/products" : "/", { replace: true })
+      const user = login({
+        token: data.token,
+        role: data.role,
+        fullName: data.fullName,
+        email: data.email ?? values.email,
+      })
+      const target =
+        fromPath && fromPath !== "/login" && fromPath !== "/signup"
+          ? fromPath
+          : getRoleHomePath(user?.role)
+      navigate(target, { replace: true })
     } catch (error: unknown) {
       // Backend returns an empty 500 for wrong email/password
       if (

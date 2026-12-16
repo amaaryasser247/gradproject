@@ -1,5 +1,6 @@
 import { Link, useLocation, useNavigate } from "react-router-dom"
-import { logoutUser } from "./services/authService"
+import { useAuth } from "@/auth/useAuth"
+import { getInitials } from "@/utils/user"
 import {
   Package,
   PlusCircle,
@@ -20,9 +21,14 @@ interface MenuItem {
 export default function Sidebar() {
   const location = useLocation()
   const navigate = useNavigate()
+  const { user, logout } = useAuth()
+
+  const displayName = user?.fullName || user?.email || "Vendor"
+  const initials = getInitials(displayName, "V")
+  const roleLabel = user?.role === "designer" ? "Designer" : "Vendor"
 
   const handleLogout = () => {
-    logoutUser()
+    logout()
     navigate("/login")
   }
 
@@ -74,12 +80,12 @@ export default function Sidebar() {
       
       <div className="mt-auto p-4 border-t border-border">
         <div className="flex items-center gap-3 bg-muted p-3 rounded-xl mb-3">
-          <div className="w-10 h-10 rounded-full bg-accent text-white flex items-center justify-center font-bold">
-            JD
+          <div className="w-10 h-10 rounded-full bg-accent text-white flex items-center justify-center font-bold shrink-0">
+            {initials}
           </div>
-          <div>
-            <p className="text-sm font-semibold text-foreground">John Doe</p>
-            <p className="text-xs text-muted-foreground">Vendor</p>
+          <div className="min-w-0">
+            <p className="text-sm font-semibold text-foreground truncate">{displayName}</p>
+            <p className="text-xs text-muted-foreground">{roleLabel}</p>
           </div>
         </div>
 

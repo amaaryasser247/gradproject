@@ -1,10 +1,14 @@
 import { useEffect, useState } from "react"
 import { Link, useNavigate } from "react-router-dom"
 import { getProjects } from "./services/projectservice"
+import { useAuth } from "@/auth/useAuth"
+import { getFirstName } from "@/utils/user"
 import type { ProjectSummary } from "@/schemas/api"
 
 export default function MyProjects() {
   const navigate = useNavigate()
+  const { user } = useAuth()
+  const firstName = getFirstName(user?.fullName, "Designer")
 
   const [projects, setProjects] = useState<ProjectSummary[]>([])
   const [loading, setLoading] = useState(true)
@@ -33,7 +37,7 @@ export default function MyProjects() {
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-3xl font-bold text-foreground">
-            Welcome back, John!
+            Welcome back, {firstName}!
           </h1>
           <p className="text-muted-foreground mt-1">
             Here's what's happening with your projects today

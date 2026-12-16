@@ -1,5 +1,9 @@
 import api from "./api"
 import {
+  clearAuthStorage,
+  getToken as readStoredToken,
+} from "@/auth/tokenStorage"
+import {
   authResponseSchema,
   loginRequestSchema,
   parseApiLenient,
@@ -24,11 +28,12 @@ export async function registerUser(
 ): Promise<AuthServiceResult> {
   // Axios automatically appends the boundary for multipart/form-data in the browser.
   const { data } = await api.post<unknown>("/Auth/register", payload)
-  const parsed = parseApiLenient(authResponseSchema, data, EMPTY_AUTH, "auth.register")
-
-  if (parsed.token) {
-    localStorage.setItem("token", parsed.token)
-  }
+  const parsed = parseApiLenient(
+    authResponseSchema,
+    data,
+    EMPTY_AUTH,
+    "auth.register"
+  )
 
   return { success: true, data: parsed }
 }
@@ -38,24 +43,24 @@ export async function loginUser(
 ): Promise<AuthServiceResult> {
   const validPayload = loginRequestSchema.parse(credentials)
   const { data } = await api.post<unknown>("/Auth/login", validPayload)
-  const parsed = parseApiLenient(authResponseSchema, data, EMPTY_AUTH, "auth.login")
-
-  if (parsed.token) {
-    localStorage.setItem("token", parsed.token)
-  }
+  const parsed = parseApiLenient(
+    authResponseSchema,
+    data,
+    EMPTY_AUTH,
+    "auth.login"
+  )
 
   return { success: true, data: parsed }
 }
 
 export function logoutUser(): void {
-  localStorage.removeItem("token")
-  localStorage.removeItem("refreshToken")
+  clearAuthStorage()
 }
 
 export function getToken(): string | null {
-  return localStorage.getItem("token")
+  return readStoredToken()
 }
 
 export function isAuthenticated(): boolean {
-  return !!getToken()
+  return !!readStoredToken()
 }

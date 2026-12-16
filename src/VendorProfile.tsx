@@ -1,7 +1,9 @@
 import { useState, useEffect } from "react"
-import { useForm } from "react-hook-form"
+import { useForm, useWatch } from "react-hook-form"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { getProfile, updateProfile } from "./services/profileservice"
+import { useAuth } from "@/auth/useAuth"
+import { getInitials } from "@/utils/user"
 import {
   User,
   Mail,
@@ -30,6 +32,7 @@ interface ProfileTab {
 }
 
 export default function Profile() {
+  const { user } = useAuth()
   const [activeTab, setActiveTab] = useState("personal")
   const [storeName, setStoreName] = useState("")
   const [website, setWebsite] = useState("")
@@ -40,18 +43,28 @@ export default function Profile() {
     register,
     handleSubmit,
     reset,
+    control,
     getValues,
     formState: { errors, isSubmitting },
   } = useForm<VendorProfileInput, unknown, VendorProfileValues>({
     resolver: zodResolver(vendorProfileSchema),
     defaultValues: {
-      fullName: "",
-      email: "",
+      fullName: user?.fullName || "",
+      email: user?.email || "",
       phone: "",
       location: "",
       bio: "",
     },
   })
+
+  const formFullName = useWatch({ control, name: "fullName" })
+  const formEmail = useWatch({ control, name: "email" })
+  const formLocation = useWatch({ control, name: "location" })
+
+  const headerName = formFullName?.trim() || user?.fullName || "Vendor"
+  const headerInitials = getInitials(headerName, "V")
+  const headerEmail = formEmail?.trim() || user?.email || ""
+  const headerLocation = formLocation?.trim() || "Cairo, Egypt"
 
   useEffect(() => {
     async function load() {
@@ -130,21 +143,23 @@ export default function Profile() {
         <div className="bg-card rounded-2xl shadow-sm border border-border p-6 mb-6 flex items-center gap-6">
           <div className="relative">
             <div className="w-24 h-24 rounded-2xl bg-accent flex items-center justify-center text-white text-3xl font-bold">
-              JD
+              {headerInitials}
             </div>
             <button className="absolute -bottom-2 -right-2 w-8 h-8 bg-accent rounded-full flex items-center justify-center text-white shadow-md hover:bg-[#a85e3a] transition-colors">
               <Camera size={14} />
             </button>
           </div>
           <div className="flex-1">
-            <h2 className="text-2xl font-bold text-foreground">John Doe</h2>
+            <h2 className="text-2xl font-bold text-foreground">{headerName}</h2>
             <p className="text-muted-foreground">Vendor · Casa Mood Store</p>
             <div className="flex items-center gap-4 mt-2">
+              {headerEmail && (
+                <span className="flex items-center gap-1 text-sm text-muted-foreground">
+                  <Mail size={14} /> {headerEmail}
+                </span>
+              )}
               <span className="flex items-center gap-1 text-sm text-muted-foreground">
-                <Mail size={14} /> john.doe@casamood.com
-              </span>
-              <span className="flex items-center gap-1 text-sm text-muted-foreground">
-                <MapPin size={14} /> Cairo, Egypt
+                <MapPin size={14} /> {headerLocation}
               </span>
             </div>
           </div>
