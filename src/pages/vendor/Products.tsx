@@ -1,6 +1,6 @@
 import { useState } from "react"
 import { useNavigate } from "react-router-dom"
-import { getApiErrorMessage } from "./services/api"
+import { getApiErrorMessage } from "@/services/api"
 import {
   useDeleteProductMutation,
   useProductsQuery,
@@ -17,7 +17,11 @@ export default function Products() {
   const [stock, setStock] = useState("All Stock Status")
   const [deleteError, setDeleteError] = useState("")
 
-  const { data: products = [], error: queryError } = useProductsQuery()
+  const {
+    data: products = [],
+    isLoading,
+    error: queryError,
+  } = useProductsQuery()
   const deleteMutation = useDeleteProductMutation()
 
   const error =
@@ -127,7 +131,22 @@ export default function Products() {
             <span className="text-right">Actions</span>
           </div>
 
-          {filteredProducts.map((p) => (
+          {isLoading && (
+            <div className="p-6 space-y-4">
+              <div className="h-14 rounded-xl bg-muted animate-pulse" />
+              <div className="h-14 rounded-xl bg-muted animate-pulse" />
+              <div className="h-14 rounded-xl bg-muted animate-pulse" />
+            </div>
+          )}
+
+          {!isLoading && filteredProducts.length === 0 && (
+            <div className="p-10 text-center text-muted-foreground text-sm">
+              No products found.
+            </div>
+          )}
+
+          {!isLoading &&
+            filteredProducts.map((p) => (
             <div
               key={p.id}
               className="grid grid-cols-6 px-6 py-5 items-center border-t hover:bg-[#faf7f4] transition"

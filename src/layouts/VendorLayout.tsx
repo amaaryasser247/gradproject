@@ -1,7 +1,7 @@
 import { Suspense } from "react"
 import { Outlet, useLocation } from "react-router-dom"
 import ContentSkeleton from "@/components/ContentSkeleton"
-import Sidebar from "./Sidebar"
+import Sidebar from "@/components/Sidebar"
 
 export default function VendorLayout() {
   const location = useLocation()

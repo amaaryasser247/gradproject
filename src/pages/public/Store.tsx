@@ -1,5 +1,6 @@
 import { memo, useDeferredValue, useMemo, useState } from "react"
 import { Link, useNavigate } from "react-router-dom"
+import NavbarUserMenu from "@/components/NavbarUserMenu"
 import { useProductsQuery } from "@/queries/products"
 import { useCategoriesQuery } from "@/queries/categories"
 import { optimizeImage } from "@/utils/image"
@@ -167,20 +168,7 @@ export default function Store() {
             </li>
           </ul>
 
-          <div className="flex items-center gap-6">
-            <Link
-              to="/login"
-              className="text-foreground font-medium hover:text-black transition"
-            >
-              Login
-            </Link>
-            <Link
-              to="/signup"
-              className="bg-accent text-white px-6 py-2 rounded-full shadow-md hover:opacity-90 transition"
-            >
-              Get Started
-            </Link>
-          </div>
+          <NavbarUserMenu />
         </div>
       </nav>
 

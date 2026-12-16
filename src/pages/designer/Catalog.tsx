@@ -18,7 +18,7 @@ import {
   type CatalogProduct,
   type CatalogRecord,
   type CatalogTotals,
-} from "./services/catalogService"
+} from "@/services/catalogService"
 import {
   catalogBudgetSchema,
   catalogEmailSchema,

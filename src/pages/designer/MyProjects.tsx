@@ -10,7 +10,11 @@ export default function MyProjects() {
   const { user } = useAuth()
   const firstName = getFirstName(user?.fullName, "Designer")
 
-  const { data: projects = [], isLoading: loading } = useProjectsQuery()
+  const {
+    data: projects = [],
+    isLoading: loading,
+    isError,
+  } = useProjectsQuery()
 
   return (
     <div className="space-y-10">
@@ -156,6 +160,40 @@ export default function MyProjects() {
         </div>
 
         <div className="grid md:grid-cols-2 gap-6 p-6">
+          {loading && (
+            <>
+              <div className="h-80 rounded-2xl bg-muted animate-pulse" />
+              <div className="h-80 rounded-2xl bg-muted animate-pulse" />
+            </>
+          )}
+
+          {!loading && isError && (
+            <div className="md:col-span-2 rounded-2xl bg-red-50 p-6 text-center text-sm font-medium text-red-600">
+              Failed to load projects. Please try again.
+            </div>
+          )}
+
+          {!loading && !isError && projects.length === 0 && (
+            <div className="md:col-span-2 rounded-2xl border border-dashed border-border p-10 text-center">
+              <p className="text-lg font-semibold text-foreground">
+                No projects yet
+              </p>
+              <p className="mt-1 text-sm text-muted-foreground">
+                Upload your first 2D interior design to detect furniture and
+                estimate real market costs.
+              </p>
+              <button
+                type="button"
+                onClick={() => navigate("/dashboard/upload")}
+                onMouseEnter={prefetchUploadRoute}
+                onFocus={prefetchUploadRoute}
+                className="mt-4 rounded-full bg-accent px-6 py-2.5 text-sm font-semibold text-white shadow-sm hover:opacity-90 transition cursor-pointer"
+              >
+                + Upload Design
+              </button>
+            </div>
+          )}
+
           {!loading &&
             projects.map((project) => (
               <Link

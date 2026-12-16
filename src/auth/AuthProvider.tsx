@@ -10,7 +10,12 @@ import {
   type AuthUser,
   type LoginSessionInput,
 } from "./AuthContext"
-import { decodeJwt, getTokenRemainingMs, isTokenExpired } from "./jwt"
+import {
+  decodeJwt,
+  getTokenRemainingMs,
+  isTokenExpired,
+  normalizeUserRole,
+} from "./jwt"
 import {
   clearAuthStorage,
   getStoredUser,
@@ -21,15 +26,9 @@ import {
   TOKEN_KEY,
   USER_KEY,
 } from "./tokenStorage"
-import { userRoleSchema, type UserRole } from "@/schemas/api"
+import type { UserRole } from "@/schemas/api"
 
 const MAX_TIMEOUT_MS = 2_147_483_647
-
-function parseRole(raw: string | null | undefined): UserRole | null {
-  if (!raw) return null
-  const parsed = userRoleSchema.safeParse(raw.trim().toLowerCase())
-  return parsed.success ? parsed.data : null
-}
 
 function resolveUser(
   token: string | null,
@@ -39,12 +38,18 @@ function resolveUser(
     email?: string | null
   }
 ): AuthUser | null {
+  if (!token) return null
   const claims = decodeJwt(token)
   const stored = getStoredUser()
 
-  const role =
-    parseRole(override?.role) ?? claims?.role ?? stored?.role ?? null
-  if (!role) return null
+  // Fall back to "designer" for authenticated tokens that omit a role claim
+  // (e.g. sessions persisted before role storage was added) so designers are
+  // never locked out of /dashboard/upload.
+  const role: UserRole =
+    normalizeUserRole(override?.role) ??
+    claims?.role ??
+    stored?.role ??
+    "designer"
 
   const fullName =
     (override?.fullName?.trim() || null) ??

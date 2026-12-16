@@ -4,8 +4,8 @@ import { X } from "lucide-react"
 import {
   calculateCatalogTotals,
   formatCurrency,
-} from "./services/catalogService"
-import { getApiErrorMessage } from "./services/api"
+} from "@/services/catalogService"
+import { getApiErrorMessage } from "@/services/api"
 import {
   useCreateProposalMutation,
   useProjectQuery,

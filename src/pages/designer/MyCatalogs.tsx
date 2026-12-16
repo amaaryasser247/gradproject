@@ -8,7 +8,7 @@ import {
   formatCurrency,
   getCatalogs,
   saveCatalog,
-} from "./services/catalogService"
+} from "@/services/catalogService"
 import { prefetchCatalogDetailRoute } from "@/queries/prefetch"
 import { optimizeImage } from "@/utils/image"
 

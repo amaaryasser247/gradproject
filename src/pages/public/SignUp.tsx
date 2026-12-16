@@ -2,7 +2,7 @@ import { useEffect, useState, type ChangeEvent } from "react"
 import axios from "axios"
 import { useForm, useWatch, type FieldErrors } from "react-hook-form"
 import { zodResolver } from "@hookform/resolvers/zod"
-import { useNavigate } from "react-router-dom"
+import { Link, useNavigate } from "react-router-dom"
 import {
   User,
   Mail,
@@ -16,8 +16,8 @@ import {
   Image,
   MessageCircle,
 } from "lucide-react"
-import { getApiErrorMessage } from "./services/api"
-import { registerUser } from "./services/authService"
+import { getApiErrorMessage } from "@/services/api"
+import { registerUser } from "@/services/authService"
 import { getRoleHomePath } from "@/auth/AuthContext"
 import { useAuth } from "@/auth/useAuth"
 import { prefetchForRole } from "@/queries/prefetch"
@@ -139,12 +139,12 @@ export default function SignUp() {
           }}
         />
         <div className="relative z-20 p-12 flex flex-col justify-between w-full">
-          <a href="/" className="flex items-center gap-3 cursor-pointer">
+          <Link to="/" className="flex items-center gap-3 cursor-pointer">
             <div className="w-10 h-10 rounded-full bg-card/20 flex items-center justify-center">
               ✦
             </div>
             <h1 className="text-xl font-semibold">CASA MOOD</h1>
-          </a>
+          </Link>
           <div>
             <h2 className="text-4xl font-bold">Join CASA MOOD Today</h2>
             <p className="mt-6 text-lg text-white/90 max-w-md">
@@ -581,9 +581,9 @@ export default function SignUp() {
 
           <p className="text-center mt-6 text-sm">
             Already have an account?{" "}
-            <a href="/login" className="text-accent font-medium">
+            <Link to="/login" className="text-accent font-medium hover:underline">
               Sign In
-            </a>
+            </Link>
           </p>
         </form>
       </div>

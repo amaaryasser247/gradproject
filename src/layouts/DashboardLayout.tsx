@@ -1,5 +1,6 @@
 import { Suspense } from "react";
-import { NavLink, Outlet } from "react-router-dom";
+import { NavLink, Outlet, useNavigate } from "react-router-dom";
+import { LogOut } from "lucide-react";
 import ContentSkeleton from "@/components/ContentSkeleton";
 import { useAuth } from "@/auth/useAuth";
 import { getInitials } from "@/utils/user";
@@ -10,10 +11,16 @@ import {
 } from "@/queries/prefetch";
 
 export default function DashboardLayout() {
-  const { user } = useAuth();
+  const { user, logout } = useAuth();
+  const navigate = useNavigate();
   const displayName = user?.fullName || user?.email || "Designer";
   const initials = getInitials(displayName, "D");
   const roleLabel = user?.role === "vendor" ? "Vendor" : "Designer";
+
+  const handleLogout = () => {
+    logout();
+    navigate("/login", { replace: true });
+  };
 
   return (
     <div className="dashboard-soft-ui grid min-h-screen grid-cols-[18rem_minmax(0,1fr)] bg-background text-foreground">
@@ -37,14 +44,23 @@ export default function DashboardLayout() {
         </nav>
 
         
-        <div className="mt-auto pt-6 border-t border-border">
+        <div className="mt-auto pt-6 border-t border-border space-y-3">
           <div className="bg-muted rounded-2xl p-4 flex items-center gap-3">
-            <div className="w-12 h-12 rounded-full bg-accent flex items-center justify-center text-white font-semibold italic">{initials}</div>
+            <div className="w-12 h-12 rounded-full bg-accent flex items-center justify-center text-white font-semibold italic shrink-0">{initials}</div>
             <div className="min-w-0">
               <p className="font-semibold text-foreground text-sm truncate">{displayName}</p>
               <p className="text-xs text-muted-foreground">{roleLabel}</p>
             </div>
           </div>
+
+          <button
+            type="button"
+            onClick={handleLogout}
+            className="flex w-full items-center gap-2 rounded-xl px-4 py-3 text-muted-foreground transition hover:bg-muted hover:text-red-500 cursor-pointer"
+          >
+            <LogOut size={18} />
+            Logout
+          </button>
         </div>
       </div>
 

@@ -1,5 +1,5 @@
 import { z } from "zod"
-import { userRoleSchema, type UserRole } from "@/schemas/api"
+import type { UserRole } from "@/schemas/api"
 
 const ASPNET_ROLE_CLAIM =
   "http://schemas.microsoft.com/ws/2008/06/identity/claims/role"
@@ -10,8 +10,11 @@ const ASPNET_EMAIL_CLAIM =
 
 const jwtPayloadSchema = z.looseObject({
   role: z.union([z.string(), z.array(z.string())]).optional(),
+  Role: z.union([z.string(), z.array(z.string())]).optional(),
+  roles: z.union([z.string(), z.array(z.string())]).optional(),
   name: z.string().optional(),
   unique_name: z.string().optional(),
+  given_name: z.string().optional(),
   email: z.string().optional(),
   exp: z.coerce.number().optional(),
   [ASPNET_ROLE_CLAIM]: z.union([z.string(), z.array(z.string())]).optional(),
@@ -38,11 +41,17 @@ function base64UrlToUtf8(segment: string): string {
   return new TextDecoder("utf-8").decode(bytes)
 }
 
-function normalizeRole(raw: string | string[] | undefined): UserRole | null {
+export function normalizeUserRole(
+  raw: string | string[] | null | undefined
+): UserRole | null {
   const candidate = Array.isArray(raw) ? raw[0] : raw
   if (!candidate) return null
-  const parsed = userRoleSchema.safeParse(candidate.trim().toLowerCase())
-  return parsed.success ? parsed.data : null
+  const lower = candidate.trim().toLowerCase()
+  if (lower.includes("vendor")) return "vendor"
+  if (lower.includes("designer") || lower === "user" || lower === "customer") {
+    return "designer"
+  }
+  return null
 }
 
 export function decodeJwt(token: string | null | undefined): DecodedJwtClaims | null {
@@ -57,9 +66,15 @@ export function decodeJwt(token: string | null | undefined): DecodedJwtClaims | 
     if (!parsed.success) return null
 
     const claims = parsed.data
-    const role = normalizeRole(claims.role ?? claims[ASPNET_ROLE_CLAIM])
+    const role = normalizeUserRole(
+      claims.role ?? claims.Role ?? claims.roles ?? claims[ASPNET_ROLE_CLAIM]
+    )
     const fullName =
-      claims.name ?? claims[ASPNET_NAME_CLAIM] ?? claims.unique_name ?? null
+      claims.name ??
+      claims[ASPNET_NAME_CLAIM] ??
+      claims.unique_name ??
+      claims.given_name ??
+      null
     const email = claims.email ?? claims[ASPNET_EMAIL_CLAIM] ?? null
     const exp =
       typeof claims.exp === "number" && Number.isFinite(claims.exp)

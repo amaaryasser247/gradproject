@@ -1,5 +1,7 @@
 import type { ReactNode } from "react"
 import { Link, useNavigate } from "react-router-dom"
+import NavbarUserMenu from "@/components/NavbarUserMenu"
+import { useAuth } from "@/auth/useAuth"
 import {
   prefetchStoreRoute,
   prefetchUploadRoute,
@@ -38,6 +40,13 @@ function Card({ icon, title, desc }: CardProps) {
 
 function App() {
   const navigate = useNavigate()
+  const { isAuthenticated, user } = useAuth()
+  const ctaPath = !isAuthenticated
+    ? "/signup"
+    : user?.role === "vendor"
+      ? "/vendor/products"
+      : "/dashboard/upload"
+
   return (
     <div className="bg-background text-foreground font-sans min-h-screen">
 
@@ -65,21 +74,7 @@ function App() {
 </ul>
 
 
-    <div className="flex items-center gap-6">
-<button
-  onClick={() => navigate("/login")}
-  className="text-foreground font-medium hover:text-accent transition"
->
-  Login
-</button>
-
-      <a
-  href="/signup"
-  className="bg-accent text-accent-foreground px-6 py-2 rounded-full shadow-md hover:opacity-90 transition inline-block text-white"
->
-  Get Started
-</a>
-    </div>
+    <NavbarUserMenu />
 
   </div>
 </nav>
@@ -114,7 +109,13 @@ function App() {
   </button>
 </Link>
 
-          <button className="bg-card px-6 py-3 rounded-xl shadow-md hover:shadow-lg transition">
+          <button
+            type="button"
+            onClick={() => navigate("/vendor/store")}
+            onMouseEnter={prefetchStoreRoute}
+            onFocus={prefetchStoreRoute}
+            className="bg-card px-6 py-3 rounded-xl shadow-md hover:shadow-lg transition cursor-pointer"
+          >
             Explore Vendors →
           </button>
         </div>
@@ -390,7 +391,11 @@ function App() {
       Join CASA MOOD today and start creating professional catalogs in minutes
     </p>
 
-    <button className="mt-12 bg-card text-accent px-10 py-4 rounded-full text-lg font-semibold shadow-xl hover:scale-105 transition duration-300">
+    <button
+      type="button"
+      onClick={() => navigate(ctaPath)}
+      className="mt-12 bg-card text-accent px-10 py-4 rounded-full text-lg font-semibold shadow-xl hover:scale-105 transition duration-300 cursor-pointer"
+    >
       Get Started Free
     </button>
 

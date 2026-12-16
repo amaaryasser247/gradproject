@@ -16,7 +16,7 @@ import {
   Wind,
   type LucideIcon,
 } from "lucide-react"
-import { getApiErrorMessage } from "./services/api"
+import { getApiErrorMessage } from "@/services/api"
 import {
   useCategoriesQuery,
   useCreateCategoryMutation,

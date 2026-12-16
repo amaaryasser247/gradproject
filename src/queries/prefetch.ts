@@ -7,61 +7,61 @@ import { proposalQueryOptions } from "./proposals"
 import { profileQueryOptions } from "./profile"
 
 export function prefetchUploadRoute(): void {
-  void import("../Upload")
+  void import("@/pages/designer/Upload")
 }
 
 export function prefetchProjectsRoute(): void {
-  void import("../MyProjects")
+  void import("@/pages/designer/MyProjects")
   void queryClient.prefetchQuery(projectsQueryOptions())
 }
 
 export function prefetchProjectDetailRoute(id: string): void {
-  void import("../ProjectDetails")
+  void import("@/pages/designer/ProjectDetails")
   if (id) {
     void queryClient.prefetchQuery(projectQueryOptions(id))
   }
 }
 
 export function prefetchCatalogsRoute(): void {
-  void import("../MyCatalogs")
+  void import("@/pages/designer/MyCatalogs")
 }
 
 export function prefetchCatalogDetailRoute(id: string): void {
-  void import("../Catalog")
+  void import("@/pages/designer/Catalog")
   if (id) {
     void queryClient.prefetchQuery(proposalQueryOptions(id))
   }
 }
 
 export function prefetchProductsRoute(): void {
-  void import("../Products")
+  void import("@/pages/vendor/Products")
   void queryClient.prefetchQuery(productsQueryOptions())
 }
 
 export function prefetchAddProductRoute(): void {
-  void import("../AddProduct")
+  void import("@/pages/vendor/AddProduct")
 }
 
 export function prefetchCategoriesRoute(): void {
-  void import("../Categories")
+  void import("@/pages/vendor/Categories")
   void queryClient.prefetchQuery(categoriesQueryOptions())
 }
 
 export function prefetchAnalyticsRoute(): void {
-  void import("../Analytics")
+  void import("@/pages/vendor/Analytics")
 }
 
 export function prefetchInventoryRoute(): void {
-  void import("../Inventory")
+  void import("@/pages/vendor/Inventory")
 }
 
 export function prefetchProfileRoute(): void {
-  void import("../VendorProfile")
+  void import("@/pages/vendor/VendorProfile")
   void queryClient.prefetchQuery(profileQueryOptions())
 }
 
 export function prefetchStoreRoute(): void {
-  void import("../Store")
+  void import("@/pages/public/Store")
   void queryClient.prefetchQuery(productsQueryOptions())
   void queryClient.prefetchQuery(categoriesQueryOptions())
 }

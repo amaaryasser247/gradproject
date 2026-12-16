@@ -2,7 +2,7 @@ import { useEffect, useState, type ChangeEvent } from "react"
 import { useForm, useWatch } from "react-hook-form"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { useNavigate } from "react-router-dom"
-import { getApiErrorMessage } from "./services/api"
+import { getApiErrorMessage } from "@/services/api"
 import { useCreateProductMutation } from "@/queries/products"
 import { compressImage } from "@/utils/image"
 import {
