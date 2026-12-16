@@ -19,6 +19,7 @@ import {
   Zap,
   type LucideIcon,
 } from "lucide-react"
+import { getApiErrorMessage } from "@/services/api"
 import { useCreateProjectMutation } from "@/queries/projects"
 import {
   createProjectSchema,
@@ -99,9 +100,18 @@ export default function Upload() {
         budget: values.budget,
         image: values.image,
       })
+      if (!data.id) {
+        setSubmitError("Project was created, but no project ID was returned.")
+        return
+      }
       navigate(`/dashboard/project/${data.id}`)
-    } catch {
-      setSubmitError("Error during AI analysis. Please try again.")
+    } catch (err: unknown) {
+      if (import.meta.env.DEV) {
+        console.error("[Upload] POST /Projects failed:", err)
+      }
+      setSubmitError(
+        getApiErrorMessage(err, "Error during AI analysis. Please try again.")
+      )
     }
   }
 

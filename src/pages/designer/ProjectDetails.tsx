@@ -270,6 +270,7 @@ export default function ProjectDetails() {
             >
               <Room3DViewer
                 roomType={project?.roomType}
+                sourceImageUrl={project?.imageUrl || project?.detection_Image_Url}
                 detectedItems={detectedItems}
                 selectedProducts={products}
                 onSelectProduct={handleViewProduct}

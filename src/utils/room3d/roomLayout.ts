@@ -10,6 +10,7 @@ import {
   type DimensionsMeters,
   type FurnitureKind,
 } from "./furnitureBuilder"
+import type { AnalyzedRoomImage } from "./imageAnalyzer"
 
 export interface RoomSize {
   width: number
@@ -164,10 +165,13 @@ export interface RoomEnclosure {
   roomGroup: THREE.Group
   floorMesh: THREE.Mesh
   ceilingMesh: THREE.Mesh
+  northWallGroup: THREE.Group
   wallEntries: WallEntry[]
   roomSize: RoomSize
   updateWallTone: (tone: WallToneId) => void
   updateFloorTone: (tone: FloorToneId) => void
+  setCustomWallColor: (hex: number) => void
+  setCustomFloorTint: (hex: number) => void
 }
 
 export function buildRoomEnclosure(
@@ -378,21 +382,76 @@ export function buildRoomEnclosure(
     const oldMap = floorMat.map
     const nextMap = createFloorTexture(tone)
     floorMat.map = nextMap
+    floorMat.color.setHex(0xffffff)
     floorMat.roughness = tone === "marble" ? 0.28 : 0.62
     floorMat.metalness = tone === "marble" ? 0.06 : 0.02
     floorMat.needsUpdate = true
     if (oldMap) oldMap.dispose()
   }
 
+  const setCustomWallColor = (hex: number) => {
+    wallMat.color.setHex(hex)
+    wallMat.needsUpdate = true
+  }
+
+  const setCustomFloorTint = (hex: number) => {
+    floorMat.color.setHex(hex)
+    floorMat.needsUpdate = true
+  }
+
+  const northWallGroup = wallEntries[0]?.group ?? roomGroup
+
   return {
     roomGroup,
     floorMesh,
     ceilingMesh,
+    northWallGroup,
     wallEntries,
     roomSize,
     updateWallTone,
     updateFloorTone,
+    setCustomWallColor,
+    setCustomFloorTint,
   }
+}
+
+export function buildPhotoReliefBackdrop(
+  analyzed: AnalyzedRoomImage,
+  roomSize: RoomSize
+): THREE.Mesh {
+  const segX = Math.max(1, analyzed.depthWidth - 1)
+  const segY = Math.max(1, analyzed.depthHeight - 1)
+  const geo = new THREE.PlaneGeometry(
+    roomSize.width - 0.04,
+    roomSize.height - 0.04,
+    segX,
+    segY
+  )
+
+  const posAttr = geo.attributes.position
+  if (posAttr) {
+    const count = posAttr.count
+    for (let i = 0; i < count; i++) {
+      const depth = analyzed.depthData[i] ?? 0
+      // Subtle 3D relief depth toward the room interior (+Z in north wall local space)
+      posAttr.setZ(i, depth * 0.55)
+    }
+    posAttr.needsUpdate = true
+  }
+  geo.computeVertexNormals()
+
+  const mat = new THREE.MeshStandardMaterial({
+    map: analyzed.texture,
+    roughness: 0.72,
+    metalness: 0.02,
+  })
+
+  const mesh = new THREE.Mesh(geo, mat)
+  mesh.name = "photo-relief-backdrop"
+  // North wall has thickness 0.12 so its inward face sits at local z = +0.06
+  mesh.position.set(0, roomSize.height * 0.5, 0.085)
+  mesh.receiveShadow = true
+  return mesh
 }
 
 const _toCamera = new THREE.Vector3()

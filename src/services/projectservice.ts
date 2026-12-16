@@ -28,9 +28,8 @@ export async function createProject(
     formData.append("Image", projectData.image)
   }
 
-  const { data } = await api.post<unknown>("/Projects", formData, {
-    headers: { "Content-Type": "multipart/form-data" },
-  })
+  // Let the browser/Axios set the multipart/form-data boundary automatically.
+  const { data } = await api.post<unknown>("/Projects", formData)
 
   const parsed = parseApiLenient(
     createProjectResponseSchema,

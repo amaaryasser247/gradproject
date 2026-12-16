@@ -230,14 +230,38 @@ export const projectSummarySchema = z
 export type ProjectSummary = z.infer<typeof projectSummarySchema>
 export const projectsListSchema = unwrapListSchema(projectSummarySchema)
 
-export const createProjectResponseSchema = z
-  .looseObject({
-    id: z.union([z.string(), z.number()]).optional(),
-    projectId: z.union([z.string(), z.number()]).optional(),
-  })
-  .transform((raw) => ({
-    id: String(raw.id ?? raw.projectId ?? ""),
-  }))
+export const createProjectResponseSchema = z.union([
+  z.string().transform((id) => ({ id })),
+  z.number().transform((id) => ({ id: String(id) })),
+  z
+    .looseObject({
+      id: z.union([z.string(), z.number()]).optional(),
+      Id: z.union([z.string(), z.number()]).optional(),
+      projectId: z.union([z.string(), z.number()]).optional(),
+      ProjectId: z.union([z.string(), z.number()]).optional(),
+      data: z
+        .looseObject({
+          id: z.union([z.string(), z.number()]).optional(),
+          Id: z.union([z.string(), z.number()]).optional(),
+          projectId: z.union([z.string(), z.number()]).optional(),
+          ProjectId: z.union([z.string(), z.number()]).optional(),
+        })
+        .optional(),
+    })
+    .transform((raw) => ({
+      id: String(
+        raw.id ??
+          raw.Id ??
+          raw.projectId ??
+          raw.ProjectId ??
+          raw.data?.id ??
+          raw.data?.Id ??
+          raw.data?.projectId ??
+          raw.data?.ProjectId ??
+          ""
+      ),
+    })),
+])
 
 export interface MatchedProduct {
   id: string

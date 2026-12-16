@@ -6,6 +6,7 @@ import {
   Compass,
   Eye,
   Grid2x2,
+  Image as ImageIcon,
   Maximize2,
   Minimize2,
   Move,
@@ -27,6 +28,11 @@ import {
   type FurnitureMetadata,
 } from "@/utils/room3d/furnitureBuilder"
 import {
+  analyzeUploadedRoomImage,
+  type AnalyzedRoomImage,
+} from "@/utils/room3d/imageAnalyzer"
+import {
+  buildPhotoReliefBackdrop,
   buildRoomEnclosure,
   buildRoomLighting,
   clampToRoomBounds,
@@ -44,6 +50,7 @@ import {
 
 export interface Room3DViewerProps {
   roomType?: string
+  sourceImageUrl?: string
   detectedItems: DetectedObjectItem[]
   selectedProducts: ProjectSelectedProduct[]
   onSelectProduct: (product: MatchedProduct) => void
@@ -104,6 +111,7 @@ function detectWebGLAvailability(): string | null {
 
 export default function Room3DViewer({
   roomType,
+  sourceImageUrl,
   detectedItems,
   selectedProducts,
   onSelectProduct,
@@ -115,6 +123,10 @@ export default function Room3DViewer({
     detectWebGLAvailability
   )
   const [activePreset, setActivePreset] = useState<CameraPresetId>("corner")
+  const [sceneStyle, setSceneStyle] = useState<"photo" | "studio">(() =>
+    sourceImageUrl ? "photo" : "studio"
+  )
+  const [hasPhotoBackdrop, setHasPhotoBackdrop] = useState(false)
   const [wallTone, setWallTone] = useState<WallToneId>("cream")
   const [floorTone, setFloorTone] = useState<FloorToneId>("oak")
   const [showMaterials, setShowMaterials] = useState(false)
@@ -129,6 +141,9 @@ export default function Room3DViewer({
   const controlsRef = useRef<OrbitControls | null>(null)
   const furnitureRootRef = useRef<THREE.Group | null>(null)
   const furnitureMapRef = useRef<Map<string, ManagedFurniture>>(new Map())
+  const photoMeshRef = useRef<THREE.Mesh | null>(null)
+  const analyzedPhotoRef = useRef<AnalyzedRoomImage | null>(null)
+  const sceneStyleRef = useRef<"photo" | "studio">(sceneStyle)
   const customTransformsRef = useRef<
     Map<string, { x: number; z: number; rotY: number }>
   >(new Map())
@@ -617,12 +632,83 @@ export default function Room3DViewer({
       controlsRef.current = null
       furnitureRootRef.current = null
       selectionRingRef.current = null
+      photoMeshRef.current = null
+      analyzedPhotoRef.current = null
       renderer.dispose()
       if (renderer.domElement.parentNode === mount) {
         mount.removeChild(renderer.domElement)
       }
     }
   }, [roomType, webglError, applySelection, syncSelectionRing])
+
+  // Load the user's uploaded photo as a 2.5D depth-displaced backdrop & match room colors
+  useEffect(() => {
+    if (webglError || !sourceImageUrl) return
+    let cancelled = false
+
+    analyzeUploadedRoomImage(sourceImageUrl).then((analyzed) => {
+      if (cancelled) {
+        analyzed?.texture.dispose()
+        return
+      }
+      const enclosure = enclosureRef.current
+      if (!analyzed || !enclosure) {
+        analyzed?.texture.dispose()
+        setHasPhotoBackdrop(false)
+        return
+      }
+
+      if (photoMeshRef.current) {
+        photoMeshRef.current.parent?.remove(photoMeshRef.current)
+        disposeObject3D(photoMeshRef.current)
+        photoMeshRef.current = null
+      }
+
+      const photoMesh = buildPhotoReliefBackdrop(analyzed, enclosure.roomSize)
+      photoMesh.visible = sceneStyleRef.current === "photo"
+      enclosure.northWallGroup.add(photoMesh)
+
+      photoMeshRef.current = photoMesh
+      analyzedPhotoRef.current = analyzed
+      setHasPhotoBackdrop(true)
+
+      if (sceneStyleRef.current === "photo") {
+        enclosure.setCustomWallColor(analyzed.wallColor)
+        enclosure.setCustomFloorTint(analyzed.floorColor)
+      }
+    })
+
+    return () => {
+      cancelled = true
+      if (photoMeshRef.current) {
+        photoMeshRef.current.parent?.remove(photoMeshRef.current)
+        disposeObject3D(photoMeshRef.current)
+        photoMeshRef.current = null
+      }
+      analyzedPhotoRef.current = null
+    }
+  }, [sourceImageUrl, roomType, webglError])
+
+  // Toggle between Uploaded Photo 3D backdrop and Clean Studio room
+  useEffect(() => {
+    sceneStyleRef.current = sceneStyle
+    const photoMesh = photoMeshRef.current
+    const analyzed = analyzedPhotoRef.current
+    const enclosure = enclosureRef.current
+
+    if (photoMesh) {
+      photoMesh.visible = sceneStyle === "photo"
+    }
+    if (!enclosure) return
+
+    if (sceneStyle === "photo" && analyzed) {
+      enclosure.setCustomWallColor(analyzed.wallColor)
+      enclosure.setCustomFloorTint(analyzed.floorColor)
+    } else {
+      enclosure.updateWallTone(wallToneRef.current)
+      enclosure.updateFloorTone(floorToneRef.current)
+    }
+  }, [sceneStyle])
 
   // Live Sync: update wall tone without recreating renderer
   useEffect(() => {
@@ -762,8 +848,45 @@ export default function Room3DViewer({
         </button>
       </div>
 
-      {/* Top-Right Materials & Fullscreen Controls */}
+      {/* Top-Right Photo Mode, Materials & Fullscreen Controls */}
       <div className="absolute top-3 right-3 z-20 flex items-center gap-1.5">
+        {hasPhotoBackdrop && (
+          <div
+            className="inline-flex items-center rounded-full bg-card/90 backdrop-blur-md border border-border/80 p-1 shadow-sm"
+            role="group"
+            aria-label="3D room style"
+          >
+            <button
+              type="button"
+              onClick={() => setSceneStyle("photo")}
+              aria-pressed={sceneStyle === "photo"}
+              className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold transition ${
+                sceneStyle === "photo"
+                  ? "bg-accent text-white shadow-xs"
+                  : "text-muted-foreground hover:text-foreground"
+              }`}
+              title="Project your uploaded photo with 3D depth"
+            >
+              <ImageIcon size={12} aria-hidden="true" />
+              <span className="hidden md:inline">Your Photo</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setSceneStyle("studio")}
+              aria-pressed={sceneStyle === "studio"}
+              className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold transition ${
+                sceneStyle === "studio"
+                  ? "bg-accent text-white shadow-xs"
+                  : "text-muted-foreground hover:text-foreground"
+              }`}
+              title="Clean architectural 3D studio"
+            >
+              <Box size={12} aria-hidden="true" />
+              <span className="hidden md:inline">Studio</span>
+            </button>
+          </div>
+        )}
+
         <div className="relative">
           <button
             type="button"
@@ -850,9 +973,13 @@ export default function Room3DViewer({
       {/* Status Badge (Preview vs Live Selected Count) */}
       <div className="pointer-events-none absolute bottom-3 left-3 z-10 hidden sm:flex items-center gap-2 rounded-full bg-card/85 backdrop-blur-md border border-border/80 px-3.5 py-1.5 text-[11px] font-medium text-muted-foreground shadow-xs">
         <span className="w-2 h-2 rounded-full bg-accent" />
-        {isShowingPreview
-          ? `Previewing ${sceneItems.length} detected items · Select products below to customize`
-          : `${sceneItems.length} selected ${sceneItems.length === 1 ? "piece" : "pieces"} placed · Drag to move, orbit to inspect`}
+        {hasPhotoBackdrop && sceneStyle === "photo"
+          ? isShowingPreview
+            ? `Your room in 3D · Previewing ${sceneItems.length} detected items`
+            : `Your room in 3D · ${sceneItems.length} selected ${sceneItems.length === 1 ? "piece" : "pieces"} placed`
+          : isShowingPreview
+            ? `Previewing ${sceneItems.length} detected items · Select products below to customize`
+            : `${sceneItems.length} selected ${sceneItems.length === 1 ? "piece" : "pieces"} placed · Drag to move, orbit to inspect`}
       </div>
 
       {/* Hover Tooltip */}
