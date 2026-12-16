@@ -4,6 +4,7 @@ import { useForm } from "react-hook-form"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { Mail, Lock, Eye, EyeOff } from "lucide-react"
 import { Link, useLocation, useNavigate } from "react-router-dom"
+import BrandLogo from "@/components/BrandLogo"
 import { getApiErrorMessage } from "@/services/api"
 import { loginUser } from "@/services/authService"
 import { getRoleHomePath } from "@/auth/AuthContext"
@@ -91,12 +92,7 @@ export default function Login() {
         />
 
         <div className="relative z-20 p-12 flex flex-col justify-between w-full">
-          <Link to="/" className="flex items-center gap-3 cursor-pointer">
-            <div className="w-10 h-10 rounded-full bg-card/20 flex items-center justify-center">
-              ✦
-            </div>
-            <h1 className="text-xl font-semibold">CASA MOOD</h1>
-          </Link>
+          <BrandLogo variant="light" />
 
           <div>
             <h2 className="text-4xl font-bold">Welcome Back to CASA MOOD</h2>

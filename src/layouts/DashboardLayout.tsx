@@ -9,6 +9,7 @@ import {
   X,
   type LucideIcon,
 } from "lucide-react"
+import BrandLogo from "@/components/BrandLogo"
 import ContentSkeleton from "@/components/ContentSkeleton"
 import { useAuth } from "@/auth/useAuth"
 import { getInitials } from "@/utils/user"
@@ -36,18 +37,7 @@ export default function DashboardLayout() {
   const sidebarContent = (
     <>
       <div className="flex items-center justify-between mb-8">
-        <NavLink
-          to="/"
-          onClick={() => setMobileOpen(false)}
-          className="flex items-center gap-3"
-        >
-          <div className="w-10 h-10 rounded-full bg-accent flex items-center justify-center text-white font-bold shadow-xs">
-            ✦
-          </div>
-          <span className="font-serif font-bold text-lg tracking-wide text-foreground">
-            CASA MOOD
-          </span>
-        </NavLink>
+        <BrandLogo onClick={() => setMobileOpen(false)} />
 
         <button
           type="button"
@@ -112,14 +102,7 @@ export default function DashboardLayout() {
     <div className="dashboard-soft-ui min-h-screen bg-background text-foreground lg:grid lg:grid-cols-[18rem_minmax(0,1fr)]">
       {/* Mobile Header */}
       <header className="no-print lg:hidden sticky top-0 z-40 flex items-center justify-between bg-card/90 backdrop-blur-md border-b border-border px-4 py-3">
-        <NavLink to="/" className="flex items-center gap-2.5">
-          <div className="w-9 h-9 rounded-full bg-accent flex items-center justify-center text-white font-bold">
-            ✦
-          </div>
-          <span className="font-serif font-bold text-base text-foreground">
-            CASA MOOD
-          </span>
-        </NavLink>
+        <BrandLogo size="sm" />
         <button
           type="button"
           onClick={() => setMobileOpen(true)}

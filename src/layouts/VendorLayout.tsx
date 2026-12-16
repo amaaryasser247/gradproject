@@ -1,6 +1,7 @@
 import { Suspense, useState } from "react"
-import { Link, Outlet, useLocation } from "react-router-dom"
+import { Outlet, useLocation } from "react-router-dom"
 import { Menu } from "lucide-react"
+import BrandLogo from "@/components/BrandLogo"
 import ContentSkeleton from "@/components/ContentSkeleton"
 import Sidebar from "@/components/Sidebar"
 
@@ -21,14 +22,7 @@ export default function VendorLayout() {
     <div className="min-h-screen bg-background lg:flex">
       {/* Mobile Header */}
       <header className="lg:hidden sticky top-0 z-40 flex items-center justify-between bg-card/90 backdrop-blur-md border-b border-border px-4 py-3">
-        <Link to="/" className="flex items-center gap-2.5">
-          <div className="w-9 h-9 rounded-full bg-accent text-white flex items-center justify-center font-bold">
-            ✦
-          </div>
-          <span className="font-serif font-bold text-base text-foreground">
-            CASA MOOD
-          </span>
-        </Link>
+        <BrandLogo size="sm" />
         <button
           type="button"
           onClick={() => setMobileOpen(true)}

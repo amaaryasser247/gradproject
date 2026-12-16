@@ -1,6 +1,6 @@
 import { useCallback, useMemo, useState, type SyntheticEvent } from "react"
 import { useNavigate, useParams } from "react-router-dom"
-import { X } from "lucide-react"
+import { Sparkles, X } from "lucide-react"
 import {
   calculateCatalogTotals,
   formatCurrency,
@@ -187,8 +187,8 @@ export default function ProjectDetails() {
       {/* AI Detection Results */}
       <div className="rounded-2xl bg-card p-6 shadow-sm">
         <div className="mb-6 flex items-center gap-3">
-          <div className="flex h-10 w-10 items-center justify-center rounded-full bg-accent/20 text-accent font-bold">
-            ✦
+          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-accent/15 text-accent">
+            <Sparkles size={18} aria-hidden="true" />
           </div>
           <div>
             <h2 className="text-xl font-semibold">AI Detection Results</h2>

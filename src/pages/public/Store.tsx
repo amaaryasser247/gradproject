@@ -1,6 +1,7 @@
 import { memo, useDeferredValue, useMemo, useState } from "react"
-import { Link, useNavigate } from "react-router-dom"
+import { Link, useNavigate, useSearchParams } from "react-router-dom"
 import { Armchair, Search, Sparkles, Star } from "lucide-react"
+import BrandLogo from "@/components/BrandLogo"
 import NavbarUserMenu from "@/components/NavbarUserMenu"
 import { useProductsQuery } from "@/queries/products"
 import { useCategoriesQuery } from "@/queries/categories"
@@ -91,8 +92,11 @@ const ProductCard = memo(function ProductCard({ product }: ProductCardProps) {
 })
 
 export default function Store() {
-  const [activeCategory, setActiveCategory] = useState("All")
-  const [search, setSearch] = useState("")
+  const [searchParams] = useSearchParams()
+  const [activeCategory, setActiveCategory] = useState(
+    () => searchParams.get("category") || "All"
+  )
+  const [search, setSearch] = useState(() => searchParams.get("q") || "")
   const deferredSearch = useDeferredValue(search)
   const [sortBy, setSortBy] = useState("default")
 
@@ -127,14 +131,7 @@ export default function Store() {
     <div className="bg-background min-h-screen font-sans text-foreground">
       <nav className="sticky top-0 z-50 bg-card/85 backdrop-blur-md border-b border-border/80">
         <div className="max-w-7xl mx-auto px-6 py-3.5 flex items-center justify-between gap-4">
-          <Link to="/" className="flex items-center gap-3 shrink-0">
-            <div className="w-10 h-10 bg-accent/15 rounded-full flex items-center justify-center text-accent font-bold">
-              ✦
-            </div>
-            <span className="font-serif text-lg font-bold tracking-wider text-foreground">
-              CASA MOOD
-            </span>
-          </Link>
+          <BrandLogo />
 
           <ul className="hidden md:flex items-center gap-10 text-muted-foreground font-medium">
             <li>

@@ -1,4 +1,5 @@
 import { Link, useLocation, useNavigate } from "react-router-dom"
+import BrandLogo from "@/components/BrandLogo"
 import { useAuth } from "@/auth/useAuth"
 import { getInitials } from "@/utils/user"
 import {
@@ -59,14 +60,7 @@ export default function Sidebar({ onClose }: SidebarProps) {
   return (
     <div className="w-64 h-full bg-card flex flex-col border-r border-border shadow-xs">
       <div className="flex items-center justify-between p-6">
-        <Link to="/" onClick={onClose} className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-full bg-accent text-white flex items-center justify-center font-bold shadow-xs">
-            ✦
-          </div>
-          <span className="font-serif font-bold text-lg tracking-wide text-foreground">
-            CASA MOOD
-          </span>
-        </Link>
+        <BrandLogo onClick={onClose} />
 
         {onClose && (
           <button

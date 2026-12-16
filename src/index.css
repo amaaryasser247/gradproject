@@ -1,16 +1,16 @@
 @import "tailwindcss";
 
 @theme {
-  --color-background: #fdf8f5;
-  --color-foreground: #2c1b18;
+  --color-background: #ffffff;
+  --color-foreground: #111111;
   --color-primary: #d97757;
   --color-accent: #d97757;
   --color-accent-hover: #c26242;
   --color-sage: #5e6b5f;
-  --color-muted: #f2e8e3;
-  --color-muted-foreground: #6b5852;
+  --color-muted: #f5f5f5;
+  --color-muted-foreground: #555555;
   --color-card: #ffffff;
-  --color-border: #e6dcd8;
+  --color-border: #e5e5e5;
   --font-sans: "Josefin Sans", sans-serif;
   --font-serif: "Cinzel", serif;
 }
