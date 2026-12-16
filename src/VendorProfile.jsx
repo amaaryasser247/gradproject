@@ -29,7 +29,7 @@ export default function Profile() {
   });
 
   const [status, setStatus] = useState("");
-  const [loading, setLoading] = useState(true);
+  const [, setLoading] = useState(true);
 
   useEffect(() => {
     async function load() {
@@ -66,7 +66,7 @@ export default function Profile() {
       });
       setStatus("Profile updated successfully!");
       setTimeout(() => setStatus(""), 3000);
-    } catch (e) {
+    } catch {
       setStatus("Failed to update profile.");
     }
   };
@@ -135,20 +135,23 @@ export default function Profile() {
           
           <div className="w-56 shrink-0">
             <div className="bg-card rounded-2xl shadow-sm border border-border p-3 flex flex-col gap-1">
-              {tabs.map(({ id, label, icon: Icon }) => (
+              {tabs.map((tab) => {
+                const TabIcon = tab.icon;
+                return (
                 <button
-                  key={id}
-                  onClick={() => setActiveTab(id)}
+                  key={tab.id}
+                  onClick={() => setActiveTab(tab.id)}
                   className={`flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-medium transition-all duration-200 text-left ${
-                    activeTab === id
+                    activeTab === tab.id
                       ? "bg-accent text-white shadow-sm"
                       : "text-muted-foreground hover:bg-background"
                   }`}
                 >
-                  <Icon size={16} />
-                  {label}
+                  <TabIcon size={16} />
+                  {tab.label}
                 </button>
-              ))}
+                );
+              })}
 
               <div className="mt-2 pt-2 border-t border-border">
                 <button className="flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-medium text-red-500 hover:bg-red-50 transition-all duration-200 w-full">

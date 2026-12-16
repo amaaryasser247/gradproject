@@ -27,3 +27,45 @@
     font-family: var(--font-serif);
   }
 }
+
+/* Print / "Export PDF" for the catalog page (Catalog uses .no-print and
+   .catalog-print-area; DashboardLayout marks its sidebar with .no-print). */
+@media print {
+  @page {
+    size: A4;
+    margin: 14mm;
+  }
+
+  body {
+    background: #fff !important;
+  }
+
+  .no-print {
+    display: none !important;
+  }
+
+  /* The dashboard is a 2-column grid; once the sidebar is hidden, collapse it
+     so <main> is not squeezed into the 18rem sidebar column. */
+  .dashboard-soft-ui {
+    display: block !important;
+    background: #fff !important;
+  }
+
+  .dashboard-soft-ui main,
+  .catalog-print-area {
+    width: 100% !important;
+    max-width: none !important;
+    padding: 0 !important;
+    background: #fff !important;
+  }
+
+  .catalog-print-area article {
+    break-inside: avoid;
+    box-shadow: none !important;
+  }
+
+  .catalog-print-area img {
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+}

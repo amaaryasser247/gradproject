@@ -13,8 +13,6 @@ function extractToken(data) {
 
 export async function registerUser(payload) {
   try {
-    const isFormData = payload instanceof FormData
-
     // Axios will automatically append the boundary for multipart/form-data in the browser.
     const { data } = await api.post("/Auth/register", payload)
 

@@ -21,26 +21,6 @@ export default function Upload() {
     }
   }
 
-  function saveProject(){
-    const id = Date.now().toString()
-    const name = projectName.trim() || "Untitled Project"
-    const project = {
-      id,
-      name,
-      room,
-      budget: Number(budget) || 0,
-      fileName: file?.name || "",
-      createdAt: new Date().toISOString(),
-    }
-
-    localStorage.setItem("casaMoodProjectBudget", String(project.budget))
-    localStorage.setItem("casaMoodProjectRoom", room)
-    localStorage.setItem("casaMoodProjectName", name)
-    localStorage.setItem("casaMoodLastProject", JSON.stringify(project))
-
-    return project
-  }
-
   function handleCreateProject(){
     handleAnalyze();
   }
@@ -53,7 +33,6 @@ export default function Upload() {
     }
 
     setLoading(true);
-    const token = localStorage.getItem("token");
     
     // تجهيز البيانات كـ FormData لإرسال الملف
     const formData = new FormData();
@@ -73,7 +52,7 @@ export default function Upload() {
       
       // التوجه لصفحة المشروع باستخدام الـ ID اللي راجع من السيرفر فعلياً
       navigate(`/dashboard/project/${result.id || result.projectId}`);
-    } catch (err) {
+    } catch {
       setMessage("Error during AI analysis. Please try again.");
     } finally {
       setLoading(false);

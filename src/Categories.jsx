@@ -101,7 +101,7 @@ export default function Categories() {
     if (!isPredefined) {
       try {
         await createCategory(newCategory.trim());
-      } catch (error) {
+      } catch {
         // Silent catch to prevent console clutter
       }
     }

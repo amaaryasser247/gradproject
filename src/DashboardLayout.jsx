@@ -4,7 +4,7 @@ export default function DashboardLayout() {
   return (
     <div className="dashboard-soft-ui grid min-h-screen grid-cols-[18rem_minmax(0,1fr)] bg-background text-foreground">
       
-      <div className="sticky top-0 h-screen w-72 bg-card p-6 flex flex-col border-r border-border shadow-sm">
+      <div className="no-print sticky top-0 h-screen w-72 bg-card p-6 flex flex-col border-r border-border shadow-sm">
         <div className="flex items-center justify-between mb-8">
           <NavLink to="/" className="flex items-center gap-3">
             <div className="w-10 h-10 rounded-full bg-accent flex items-center justify-center text-white font-bold">

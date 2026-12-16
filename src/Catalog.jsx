@@ -166,10 +166,6 @@ export default function Catalog() {
     setProducts((current) => current.filter((product) => product.id !== productId))
   }
 
-  const addProduct = (product) => {
-    setProducts((current) => [...current, { ...product, quantity: 1 }])
-  }
-
   const updateProductImage = (productId, file) => {
     if (!file) return
 

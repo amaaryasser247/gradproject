@@ -3,17 +3,6 @@ import { useNavigate } from "react-router-dom"
 import { getApiErrorMessage } from "./services/api"
 import { deleteProduct, getProducts } from "./services/productService"
 
-const fallbackProducts = [
-  { id: 1, name: "Modern Velvet Sofa", category: "Sofas", price: "$1299", size: "220x90x85 cm", stock: 24, image: "https://images.unsplash.com/photo-1586023492125-27b2c045efd7" },
-  { id: 2, name: "Scandinavian Chair", category: "Chairs", price: "$249", size: "45x85x50 cm", stock: 48, image: "https://images.unsplash.com/photo-1503602642458-232111445657" },
-  { id: 3, name: "Marble Coffee Table", category: "Tables", price: "$899", size: "120x60x45 cm", stock: 3, image: "https://images.unsplash.com/photo-1615874959474-d609969a20ed" },
-  { id: 4, name: "Industrial Floor Lamp", category: "Lighting", price: "$189", size: "30x30x180 cm", stock: 31, image: "https://images.unsplash.com/photo-1540932239986-30128078f3c5" },
-  { id: 5, name: "Wooden Dining Table", category: "Tables", price: "$1099", size: "180x90x75 cm", stock: 12, image: "https://images.unsplash.com/photo-1604578762246-41134e37f9cc" },
-  { id: 6, name: "Luxury Armchair", category: "Chairs", price: "$549", size: "75x80x75 cm", stock: 19, image: "https://images.unsplash.com/photo-1519710164239-da123dc03ef4" },
-  { id: 7, name: "Minimal Desk", category: "Tables", price: "$399", size: "120x60x75 cm", stock: 8, image: "https://images.unsplash.com/photo-1555041469-a586c61ea9bc" },
-  { id: 8, name: "Decor Vase Set", category: "Decor", price: "$79", size: "Small", stock: 55, image: "https://images.unsplash.com/photo-1615876234886-fd9a39fda97f" },
-]
-
 function unwrapList(data) {
   if (Array.isArray(data)) return data
   if (Array.isArray(data?.data)) return data.data

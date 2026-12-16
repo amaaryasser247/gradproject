@@ -3,9 +3,7 @@ import { useNavigate, useParams } from "react-router-dom"
 import { ChevronDown, ChevronUp, Eye, X } from "lucide-react"
 import {
   calculateCatalogTotals,
-  catalogProducts,
   formatCurrency,
-  saveCatalog,
 } from "./services/catalogService"
 import api from "./services/api"
 
@@ -32,7 +30,7 @@ export default function ProjectDetails() {
 
   const [project, setProject] = useState(null)
   const [projectLoading, setProjectLoading] = useState(true)
-  const [projectError, setProjectError] = useState(null)
+  const [, setProjectError] = useState(null)
 
   useEffect(() => {
     let cancelled = false
