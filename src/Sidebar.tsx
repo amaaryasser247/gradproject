@@ -7,8 +7,15 @@ import {
   BarChart3,
   Boxes,
   User,
-  LogOut
+  LogOut,
+  type LucideIcon,
 } from "lucide-react"
+
+interface MenuItem {
+  name: string
+  icon: LucideIcon
+  path: string
+}
 
 export default function Sidebar() {
   const location = useLocation()
@@ -19,7 +26,7 @@ export default function Sidebar() {
     navigate("/login")
   }
 
-  const menu = [
+  const menu: MenuItem[] = [
     { name: "Products", icon: Package, path: "/vendor/products" },
     { name: "Add Product", icon: PlusCircle, path: "/vendor/add-product" },
     { name: "Categories", icon: Layers, path: "/vendor/categories" },

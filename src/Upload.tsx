@@ -1,21 +1,26 @@
-import { useState } from "react"
+import { useState, type ChangeEvent } from "react"
 import { useNavigate } from "react-router-dom"
 import api from "./services/api"
+
+interface CreateProjectResponse {
+  id?: string
+  projectId?: string
+}
 
 export default function Upload() {
   const navigate = useNavigate()
 
-  const [file, setFile] = useState(null)
+  const [file, setFile] = useState<File | null>(null)
   const [projectName, setProjectName] = useState("")
   const [room, setRoom] = useState("Living Room")
-  const [budget, setBudget] = useState(45000)
+  const [budget, setBudget] = useState<number | string>(45000)
   const [message, setMessage] = useState("")
-  const [loading, setLoading] = useState(false) // حالة التحميل
+  const [loading, setLoading] = useState(false)
 
   const rooms = ["Living Room","Bedroom","Office","Kitchen"]
 
-  function handleFile(e){
-    const selected = e.target.files[0]
+  function handleFile(e: ChangeEvent<HTMLInputElement>){
+    const selected = e.target.files?.[0]
     if(selected){
       setFile(selected)
     }
@@ -38,11 +43,11 @@ export default function Upload() {
     const formData = new FormData();
     formData.append("Name", projectName.trim() || "Untitled Project");
     formData.append("RoomType", room);
-    formData.append("Budget", budget);
+    formData.append("Budget", String(budget));
     formData.append("Image", file);
 
     try {
-      const response = await api.post('/Projects', formData, {
+      const response = await api.post<CreateProjectResponse>('/Projects', formData, {
         headers: {
           'Content-Type': 'multipart/form-data'
         }

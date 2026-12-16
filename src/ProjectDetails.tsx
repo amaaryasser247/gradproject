@@ -1,13 +1,86 @@
-import { useMemo, useState, useEffect } from "react"
+import { useMemo, useState, useEffect, type SyntheticEvent } from "react"
 import { useNavigate, useParams } from "react-router-dom"
 import { ChevronDown, ChevronUp, Eye, X } from "lucide-react"
 import {
   calculateCatalogTotals,
   formatCurrency,
 } from "./services/catalogService"
-import api from "./services/api"
+import api, { getApiErrorMessage } from "./services/api"
 
-async function getProjectById(projectId) {
+// Temporary minimal types — replaced by Zod-inferred types in Phase 2.
+interface RawProjectProduct {
+  id?: string
+  productId?: string
+  ProductId?: string
+  Id?: string
+  name?: string
+  Name?: string
+  price?: number
+  Price?: number
+  brand?: string
+  Brand?: string
+  vendor?: string
+  category?: string
+  material?: string
+  dimensions?: string
+  description?: string
+  imageUrl?: string
+  image?: string
+}
+
+interface RawRecommendation {
+  similarity_Score?: number
+  product?: RawProjectProduct
+}
+
+interface RawDetectedObject {
+  id?: string
+  type: string
+  crop_Url?: string
+  recommendations?: RawRecommendation[]
+}
+
+interface RawSelectedProductEntry extends RawProjectProduct {
+  product?: RawProjectProduct
+  quantity?: number
+}
+
+interface ProjectData {
+  id?: string
+  name?: string
+  roomType?: string
+  customerBudget?: number
+  detection_Image_Url?: string
+  imageUrl?: string
+  image?: string
+  detectedObjects?: RawDetectedObject[]
+  selectedProducts?: RawSelectedProductEntry[]
+}
+
+interface MatchedProductItem extends RawProjectProduct {
+  id: string
+  name: string
+  price: number
+  vendor: string
+  similarity?: number
+  quantity?: number
+  sku?: string
+  image?: string
+}
+
+interface SelectedProductItem extends MatchedProductItem {
+  quantity: number
+}
+
+interface DetectedItemView {
+  id: string | number
+  label: string
+  category: string
+  cropUrl?: string
+  matchedProducts: MatchedProductItem[]
+}
+
+async function getProjectById(projectId: string): Promise<{ data: ProjectData }> {
   const token = localStorage.getItem("token")
   const response = await fetch(`/api/Projects/${projectId}`, {
     headers: {
@@ -16,21 +89,21 @@ async function getProjectById(projectId) {
     },
   })
   if (!response.ok) throw new Error("Failed to fetch project")
-  return { data: await response.json() }
+  return { data: (await response.json()) as ProjectData }
 }
 
-function getProductImage(product) {
+function getProductImage(product: RawProjectProduct | undefined): string {
   return product?.imageUrl || "https://images.unsplash.com/photo-1555041469-a586c61ea9bc?w=400&q=80"
 }
 
 
 export default function ProjectDetails() {
   const navigate = useNavigate()
-  const { id } = useParams()
+  const { id = "" } = useParams<{ id: string }>()
 
-  const [project, setProject] = useState(null)
+  const [project, setProject] = useState<ProjectData | null>(null)
   const [projectLoading, setProjectLoading] = useState(true)
-  const [, setProjectError] = useState(null)
+  const [, setProjectError] = useState<string | null>(null)
 
   useEffect(() => {
     let cancelled = false
@@ -50,11 +123,11 @@ export default function ProjectDetails() {
     return () => { cancelled = true }
   }, [id])
 
-  const [budget, setBudget] = useState(0)
-  const [products, setProducts] = useState([])
-  const [selectedMatched, setSelectedMatched] = useState({})
-  const [expandedItem, setExpandedItem] = useState(null)
-  const [viewProduct, setViewProduct] = useState(null)
+  const [budget, setBudget] = useState<number | string>(0)
+  const [products, setProducts] = useState<SelectedProductItem[]>([])
+  const [selectedMatched, setSelectedMatched] = useState<Record<string, boolean>>({})
+  const [expandedItem, setExpandedItem] = useState<string | number | null>(null)
+  const [viewProduct, setViewProduct] = useState<MatchedProductItem | null>(null)
 
   useEffect(() => {
     if (project) {
@@ -64,9 +137,9 @@ export default function ProjectDetails() {
       
       // If there's an existing proposal or selected products, initialize them
       if (project.selectedProducts && Array.isArray(project.selectedProducts)) {
-        const seen = new Set()
-        const selected = []
-        const matchedKeys = {}
+        const seen = new Set<string>()
+        const selected: SelectedProductItem[] = []
+        const matchedKeys: Record<string, boolean> = {}
         
         project.selectedProducts.forEach(sp => {
           const product = sp.product || sp
@@ -86,8 +159,9 @@ export default function ProjectDetails() {
             selected.push({ 
               ...product, 
               id: productId || dedupeKey, 
-              name: name,
-              price: price,
+              name,
+              price,
+              vendor: product.brand || product.Brand || product.vendor || "CASA MOOD",
               quantity: sp.quantity || 1 
             })
           }
@@ -99,15 +173,15 @@ export default function ProjectDetails() {
     }
   }, [project])
 
-  const dynamicDetectedItems = useMemo(() => {
+  const dynamicDetectedItems = useMemo<DetectedItemView[]>(() => {
     if (!project?.detectedObjects) return []
     
-    const seenProductKeys = new Set()
+    const seenProductKeys = new Set<string>()
 
     return project.detectedObjects.map((obj, idx) => {
       // Filter recommendations by similarity score >= 50% (0.5)
       // and deduplicate products globally using a robust key
-      const uniqueRecommendations = []
+      const uniqueRecommendations: MatchedProductItem[] = []
       
       if (obj.recommendations) {
         obj.recommendations.forEach(rec => {
@@ -127,8 +201,8 @@ export default function ProjectDetails() {
             uniqueRecommendations.push({
               ...product,
               id: productId || dedupeKey,
-              name: name,
-              price: price,
+              name,
+              price,
               vendor: product.brand || product.Brand || "CASA MOOD",
               similarity: score
             })
@@ -150,7 +224,11 @@ export default function ProjectDetails() {
     [budget, products]
   )
 
-  const toggleMatchedProduct = (detectedId, mp, productImg) => {
+  const toggleMatchedProduct = (
+    detectedId: string | number,
+    mp: MatchedProductItem,
+    productImg: string
+  ) => {
     const key = `${detectedId}-${mp.id}`
     setSelectedMatched((prev) => {
       const updated = { ...prev }
@@ -176,12 +254,12 @@ export default function ProjectDetails() {
     })
   }
 
-  const getMatchedQuantity = (mpId) => {
+  const getMatchedQuantity = (mpId: string): number => {
     const found = products.find((p) => p.id === mpId)
     return found ? found.quantity : 1
   }
 
-  const updateMatchedQuantity = (mpId, delta) => {
+  const updateMatchedQuantity = (mpId: string, delta: number) => {
     setProducts((curr) =>
       curr.map((p) =>
         p.id === mpId
@@ -209,13 +287,17 @@ export default function ProjectDetails() {
         Items: productList
       };
       
-      const { data } = await api.post('/Proposals', payload);
-      const proposalId = data.id || data.proposalId || data.ProposalId || data; 
+      const { data } = await api.post<
+        string | { id?: string; proposalId?: string; ProposalId?: string }
+      >('/Proposals', payload);
+      const proposalId =
+        typeof data === "string"
+          ? data
+          : data.id || data.proposalId || data.ProposalId || "";
       navigate(`/dashboard/catalog/${proposalId}`);
-    } catch (err) {
+    } catch (err: unknown) {
       console.error(err);
-      // In production, this would use a toast notification
-      setProjectError("Failed to create proposal. " + (err.response?.data?.message || err.message));
+      setProjectError("Failed to create proposal. " + getApiErrorMessage(err, "Unknown error"));
     }
   }
 
@@ -268,9 +350,9 @@ export default function ProjectDetails() {
               src={project?.detection_Image_Url || project?.imageUrl || project?.image}
               alt="Detected room"
               className="w-full h-auto rounded-2xl shadow-inner border border-border"
-              onError={(e) => {
-                e.target.onerror = null;
-                e.target.src = "https://images.unsplash.com/photo-1505691938895-1758d7feb511?w=1200&q=80";
+              onError={(e: SyntheticEvent<HTMLImageElement>) => {
+                e.currentTarget.onerror = null;
+                e.currentTarget.src = "https://images.unsplash.com/photo-1505691938895-1758d7feb511?w=1200&q=80";
               }}
             />
           )}
@@ -548,7 +630,13 @@ export default function ProjectDetails() {
   )
 }
 
-function SummaryRow({ label, value, strong = false }) {
+interface SummaryRowProps {
+  label: string
+  value: string
+  strong?: boolean
+}
+
+function SummaryRow({ label, value, strong = false }: SummaryRowProps) {
   return (
     <div
       className={`flex items-center justify-between gap-4 ${

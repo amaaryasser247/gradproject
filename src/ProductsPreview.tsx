@@ -1,8 +1,19 @@
-import React, { useState } from "react"
+import { useState } from "react"
 import { useLocation, useNavigate } from "react-router-dom"
 
+interface PreviewProductState {
+  id?: string | number
+  name: string
+  category?: string
+  size?: string
+  price: string | number
+  stock?: number
+  image: string
+}
+
 export default function ProductPreview() {
-  const { state: product } = useLocation()
+  const { state } = useLocation()
+  const product = state as PreviewProductState | null
   const navigate = useNavigate()
   const [imgLoaded, setImgLoaded] = useState(false)
 
@@ -14,18 +25,19 @@ export default function ProductPreview() {
     )
   }
 
+  const stockCount = product.stock ?? 0
   const stockColor =
-    product.stock > 20
+    stockCount > 20
       ? { bg: "bg-green-100", text: "text-green-600", label: "In Stock" }
-      : product.stock > 5
+      : stockCount > 5
       ? { bg: "bg-yellow-100", text: "text-yellow-600", label: "Low Stock" }
       : { bg: "bg-red-100", text: "text-red-500", label: "Very Low" }
 
   const details = [
-    { label: "Category", value: product.category },
-    { label: "Size", value: product.size },
+    { label: "Category", value: product.category ?? "Uncategorized" },
+    { label: "Size", value: product.size ?? "N/A" },
     { label: "Price", value: product.price },
-    { label: "Stock", value: `${product.stock} units` },
+    { label: "Stock", value: `${stockCount} units` },
     { label: "Status", value: stockColor.label },
     { label: "Last Updated", value: "Recently" },
   ]

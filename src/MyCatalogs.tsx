@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react"
+import { useMemo, useState, type MouseEvent } from "react"
 import { Link, useNavigate } from "react-router-dom"
 import { Calendar, Filter, Plus, Search, Trash2 } from "lucide-react"
 import {
@@ -34,7 +34,11 @@ export default function MyCatalogs() {
     navigate(`/dashboard/catalog/${id}`)
   }
 
-  const handleDeleteCatalog = (event, catalogId, catalogName) => {
+  const handleDeleteCatalog = (
+    event: MouseEvent<HTMLButtonElement>,
+    catalogId: string,
+    catalogName: string
+  ) => {
     event.preventDefault()
     event.stopPropagation()
 

@@ -4,20 +4,35 @@ import { Link } from "react-router-dom";
 
 import api from "./services/api";
 
-// --- جزء الـ API المسؤول عن جلب البيانات ---
-async function getProjects() {
-  const response = await api.get('/Projects')
+// Temporary minimal project type — replaced by Zod-inferred types in Phase 2.
+interface ProjectSummary {
+  id: string
+  name?: string
+  roomType?: string
+  imageUrl?: string
+  status?: number
+  customerBudget?: number
+  createdAt?: string
+}
+
+interface WrappedProjects {
+  data?: ProjectSummary[]
+  items?: ProjectSummary[]
+  $values?: ProjectSummary[]
+  projects?: ProjectSummary[]
+}
+
+async function getProjects(): Promise<{ data: ProjectSummary[] | WrappedProjects }> {
+  const response = await api.get<ProjectSummary[] | WrappedProjects>('/Projects')
   return { data: response.data }
 }
-// ------------------------------
 
 export default function MyProjects() {
   const navigate = useNavigate();
 
-  // --- تعريف الحالات والـ useEffect لجلب البيانات ---
-  const [projects, setProjects] = useState([])
+  const [projects, setProjects] = useState<ProjectSummary[]>([])
   const [loading, setLoading] = useState(true)
-  const [, setError] = useState(null)
+  const [, setError] = useState<string | null>(null)
 
   useEffect(() => {
     let cancelled = false
@@ -26,15 +41,15 @@ export default function MyProjects() {
         setLoading(true)
         setError(null)
         const { data } = await getProjects();
-        let projectList = [];
+        let projectList: ProjectSummary[] = [];
         if (Array.isArray(data)) projectList = data;
-        else if (data?.data && Array.isArray(data.data)) projectList = data.data;
-        else if (data?.items && Array.isArray(data.items)) projectList = data.items;
-        else if (data?.$values && Array.isArray(data.$values)) projectList = data.$values;
-        else if (data?.projects && Array.isArray(data.projects)) projectList = data.projects;
+        else if (Array.isArray(data?.data)) projectList = data.data;
+        else if (Array.isArray(data?.items)) projectList = data.items;
+        else if (Array.isArray(data?.$values)) projectList = data.$values;
+        else if (Array.isArray(data?.projects)) projectList = data.projects;
         
         if (!cancelled) setProjects(projectList);
-      } catch (err) {
+      } catch (err: unknown) {
         console.error("Failed to load projects:", err);
         if (!cancelled) setError("Failed to load projects.")
       } finally {
@@ -44,7 +59,6 @@ export default function MyProjects() {
     fetchProjects()
     return () => { cancelled = true }
   }, [])
-  // ----------------------------------------------
 
   return (
     <div className="space-y-10">

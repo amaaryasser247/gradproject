@@ -1,4 +1,4 @@
-import React, { Suspense, lazy } from "react"
+import { Suspense, lazy } from "react"
 import ReactDOM from "react-dom/client"
 import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom"
 import "./index.css"
@@ -27,7 +27,12 @@ const EditProduct = lazy(() => import("./EditProduct"))
 const ProductPreview = lazy(() => import("./ProductsPreview"))
 const Store = lazy(() => import("./Store"))
 
-ReactDOM.createRoot(document.getElementById("root")).render(
+const rootElement = document.getElementById("root")
+if (!rootElement) {
+  throw new Error("Root element #root not found")
+}
+
+ReactDOM.createRoot(rootElement).render(
   <BrowserRouter>
     <Suspense fallback={<PageLoader />}>
       <Routes>

@@ -16,40 +16,44 @@ import {
   sendCatalogEmail,
   saveCatalog,
   deleteCatalog,
+  type CatalogProduct,
+  type CatalogRecord,
+  type CatalogTotals,
 } from "./services/catalogService"
 
+type RawRecord = Record<string, unknown>
+
 export default function Catalog() {
-  const { id } = useParams()
+  const { id = "" } = useParams<{ id: string }>()
   const navigate = useNavigate()
   
   const [catalogName, setCatalogName] = useState("Loading Proposal...")
-  const [budget, setBudget] = useState(0)
-  const [products, setProducts] = useState([])
+  const [budget, setBudget] = useState<number | string>(0)
+  const [products, setProducts] = useState<CatalogProduct[]>([])
   const [roomType, setRoomType] = useState("Room")
   const [projectId, setProjectId] = useState(id)
   const [createdAt, setCreatedAt] = useState(new Date().toISOString())
-  const [totals, setTotals] = useState({ subtotal: 0, tax: 0, fees: 0, total: 0, remainingBudget: 0, isOverBudget: false })
+  const [totals, setTotals] = useState<CatalogTotals>({ subtotal: 0, tax: 0, fees: 0, total: 0, remainingBudget: 0, isOverBudget: false })
   
   const [email, setEmail] = useState("")
   const [status, setStatus] = useState("")
   const [error, setError] = useState("")
   const [isLoading, setIsLoading] = useState(false)
   const [isFetching, setIsFetching] = useState(true)
-  const emailInputRef = useRef(null)
+  const emailInputRef = useRef<HTMLInputElement>(null)
 
   useEffect(() => {
     async function loadProposal() {
       try {
-        const proposalRes = await api.get(`/Proposals/${id}`);
+        const proposalRes = await api.get<RawRecord>(`/Proposals/${id}`);
         
         const data = proposalRes.data;
-        setCatalogName(data.name || "Interior Proposal")
-        setRoomType(data.roomType || "Living Room")
-        const pId = data.projectId || id
+        setCatalogName(String(data.name || "Interior Proposal"))
+        setRoomType(String(data.roomType || "Living Room"))
+        const pId = String(data.projectId || id)
         setProjectId(pId)
-        setCreatedAt(data.createdAt || new Date().toISOString())
+        setCreatedAt(String(data.createdAt || new Date().toISOString()))
 
-        // ✅ Use the pre-calculated totals from the API directly
         const subtotal = Number(data.subTotal ?? data.SubTotal ?? data.subtotal ?? 0)
         const vat      = Number(data.vat ?? data.Vat ?? data.tax ?? 0)
         const fees     = Number(data.deliveryFee ?? data.DeliveryFee ?? data.delivery ?? 500)
@@ -59,7 +63,7 @@ export default function Catalog() {
         let budgetNum = Number(data.budget ?? data.customerBudget ?? 0)
         if (!budgetNum && pId) {
           try {
-            const projRes = await api.get(`/Projects/${pId}`)
+            const projRes = await api.get<RawRecord>(`/Projects/${pId}`)
             budgetNum = Number(projRes.data?.customerBudget ?? projRes.data?.budget ?? 0)
           } catch { /* ignore */ }
         }
@@ -82,9 +86,9 @@ export default function Catalog() {
         }
 
         // Map items — API returns unitPrice, vendorName, productName, imageUrl
-        const processed = rawItems.map((p, index) => {
+        const processed: CatalogProduct[] = (rawItems as RawRecord[]).map((p, index) => {
           const itemId = String(p.productId || p.ProductId || p.id || p.Id || "").trim();
-          const pInfo  = p.product || p.Product || {};
+          const pInfo = ((p.product || p.Product || {}) as RawRecord);
 
           const resolvedPrice =
             Number(p.unitPrice ?? p.UnitPrice) ||
@@ -94,43 +98,46 @@ export default function Catalog() {
             Number(p.totalPrice ?? p.TotalPrice) ||
             0;
 
-          const resolvedName =
+          const resolvedName = String(
             p.productName || p.ProductName ||
-            pInfo.name || pInfo.Name || "Unknown Product";
+            pInfo.name || pInfo.Name || "Unknown Product"
+          );
 
-          const resolvedImage =
+          const resolvedImage = String(
             p.imageUrl || p.ImageUrl ||
-            pInfo.imageUrl || pInfo.image || "";
+            pInfo.imageUrl || pInfo.image || ""
+          );
 
-          const resolvedCategory =
+          const resolvedCategory = String(
             p.category || p.Category || p.categoryName ||
-            pInfo.category || pInfo.Category || "";
+            pInfo.category || pInfo.Category || ""
+          );
 
-          const resolvedVendor =
+          const resolvedVendor = String(
             p.vendorName || p.VendorName ||
             p.vendor || p.Vendor ||
-            pInfo.vendor || pInfo.brand || "Vendor";
+            pInfo.vendor || pInfo.brand || "Vendor"
+          );
 
           return {
-            ...pInfo,
             id: itemId || `item-${index}`,
             name: resolvedName,
             image: resolvedImage,
             price: resolvedPrice,
-            quantity: p.quantity || p.Quantity || 1,
-            sku: p.sku || p.Sku || pInfo.sku || "N/A",
-            material: p.material || p.Material || pInfo.material || "",
-            dimensions: p.dimensions || p.Dimensions || pInfo.dimensions || "",
-            unit: p.unit || p.Unit || "unit",
+            quantity: Number(p.quantity || p.Quantity || 1),
+            sku: String(p.sku || p.Sku || pInfo.sku || "N/A"),
+            material: String(p.material || p.Material || pInfo.material || ""),
+            dimensions: String(p.dimensions || p.Dimensions || pInfo.dimensions || ""),
+            unit: String(p.unit || p.Unit || "unit"),
             vendor: resolvedVendor,
             matchScore: Number(p.matchScore || p.MatchScore || 0),
             category: resolvedCategory,
-            matchedName: p.matchedName || p.MatchedName || "",
+            matchedName: String(p.matchedName || p.MatchedName || ""),
           }
-        }).sort((a, b) => b.matchScore - a.matchScore);
+        }).sort((a, b) => (b.matchScore ?? 0) - (a.matchScore ?? 0));
 
         setProducts(processed)
-      } catch (err) {
+      } catch (err: unknown) {
         console.error(err)
         setError("Failed to load the proposal from the server.")
       } finally {
@@ -142,7 +149,7 @@ export default function Catalog() {
 
   // totals is set directly from API response (no local recalculation needed)
 
-  const catalog = {
+  const catalog: CatalogRecord = {
     id,
     name: catalogName,
     budget: Number(budget) || 0,
@@ -152,7 +159,7 @@ export default function Catalog() {
   const shareUrl = buildShareUrl(id)
 
 
-  const updateQuantity = (productId, quantity) => {
+  const updateQuantity = (productId: string, quantity: string | number) => {
     setProducts((current) =>
       current.map((product) =>
         product.id === productId
@@ -162,11 +169,11 @@ export default function Catalog() {
     )
   }
 
-  const removeProduct = (productId) => {
+  const removeProduct = (productId: string) => {
     setProducts((current) => current.filter((product) => product.id !== productId))
   }
 
-  const updateProductImage = (productId, file) => {
+  const updateProductImage = (productId: string, file: File | undefined) => {
     if (!file) return
 
     const imageUrl = URL.createObjectURL(file)
@@ -366,7 +373,7 @@ export default function Catalog() {
                     type="file"
                     accept="image/*"
                     className="hidden"
-                    onChange={(event) => updateProductImage(product.id, event.target.files[0])}
+                    onChange={(event) => updateProductImage(product.id, event.target.files?.[0])}
                   />
                 </label>
               </div>
@@ -375,7 +382,7 @@ export default function Catalog() {
                   <div>
                     <p className="text-sm font-semibold text-accent">
                       {product?.category || "Product"}
-                      {product?.matchScore > 0 && (
+                      {(product?.matchScore ?? 0) > 0 && (
                         <span className="ml-2 bg-green-100 text-green-700 px-2 py-0.5 rounded-full text-[10px]">
                           {product.matchScore}% Match
                         </span>
@@ -464,7 +471,13 @@ export default function Catalog() {
   )
 }
 
-function PricingSummary({ totals, budget, productCount }) {
+interface PricingSummaryProps {
+  totals: CatalogTotals
+  budget: number | string
+  productCount: number
+}
+
+function PricingSummary({ totals, budget, productCount }: PricingSummaryProps) {
   return (
     <aside className="rounded-2xl bg-card p-6 shadow-sm">
       <h2 className="text-xl font-bold text-foreground">Dynamic Pricing</h2>
@@ -489,7 +502,13 @@ function PricingSummary({ totals, budget, productCount }) {
   )
 }
 
-function SummaryRow({ label, value, strong = false }) {
+interface SummaryRowProps {
+  label: string
+  value: string
+  strong?: boolean
+}
+
+function SummaryRow({ label, value, strong = false }: SummaryRowProps) {
   return (
     <div className={`flex items-center justify-between gap-4 ${strong ? "text-lg font-bold text-accent" : ""}`}>
       <span>{label}</span>

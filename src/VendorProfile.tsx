@@ -13,7 +13,14 @@ import {
   Shield,
   CreditCard,
   Trash2,
+  type LucideIcon,
 } from "lucide-react";
+
+interface ProfileTab {
+  id: string;
+  label: string;
+  icon: LucideIcon;
+}
 
 export default function Profile() {
   const [activeTab, setActiveTab] = useState("personal");
@@ -71,7 +78,7 @@ export default function Profile() {
     }
   };
 
-  const tabs = [
+  const tabs: ProfileTab[] = [
     { id: "personal",  label: "Personal Info",   icon: User },
     { id: "store",     label: "Store Settings",  icon: Store },
     { id: "security",  label: "Security",        icon: Lock },

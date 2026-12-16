@@ -1,6 +1,13 @@
-import { Link } from "react-router-dom"
-import { useNavigate } from "react-router-dom"
-function Card({ icon, title, desc }) {
+import type { ReactNode } from "react"
+import { Link, useNavigate } from "react-router-dom"
+
+interface CardProps {
+  icon: ReactNode
+  title: string
+  desc: string
+}
+
+function Card({ icon, title, desc }: CardProps) {
   return (
     <div className="bg-card rounded-2xl p-8 text-left shadow-md hover:-translate-y-2 hover:shadow-xl transition-all duration-300">
       <div

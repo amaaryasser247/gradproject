@@ -1,11 +1,12 @@
-import { useState } from "react"
+import { useState, type ChangeEvent } from "react"
+import axios from "axios"
 import { useNavigate } from "react-router-dom"
 import { User, Mail, Lock, Briefcase, Palette, Building2, Phone, MapPin, FileText, Image, MessageCircle } from "lucide-react"
 import { getApiErrorMessage } from "./services/api"
 import { registerUser } from "./services/authService"
 
 export default function SignUp() {
-  const [role, setRole] = useState("designer")
+  const [role, setRole] = useState<"designer" | "vendor">("designer")
   const navigate = useNavigate()
 
   const [fullName, setFullName] = useState("")
@@ -22,7 +23,7 @@ export default function SignUp() {
   const [location, setLocation] = useState("")
   const [bio, setBio] = useState("")
   const [logoUrl, setLogoUrl] = useState("")
-  const [logoFile, setLogoFile] = useState(null)
+  const [logoFile, setLogoFile] = useState<File | null>(null)
 
   const [agreed, setAgreed] = useState(false)
   const [submitError, setSubmitError] = useState("")
@@ -58,7 +59,7 @@ export default function SignUp() {
 
 
 
-    let finalPayload;
+    let finalPayload: FormData;
 
     if (role === "vendor") {
       const formData = new FormData()
@@ -105,9 +106,9 @@ export default function SignUp() {
       } else {
         navigate("/")
       }
-    } catch (error) {
+    } catch (error: unknown) {
       // Backend returns an empty 500 when the email already exists
-      if (error?.response?.status === 500) {
+      if (axios.isAxiosError(error) && error.response?.status === 500) {
         setSubmitError("This email may already be registered. Try signing in instead.")
       } else {
         setSubmitError(getApiErrorMessage(error, "Unable to create account. Please try again."))
@@ -355,12 +356,16 @@ export default function SignUp() {
                         type="file"
                         accept="image/*"
                         className="hidden"
-                        onChange={(e) => {
-                          const file = e.target.files[0]
+                        onChange={(e: ChangeEvent<HTMLInputElement>) => {
+                          const file = e.target.files?.[0]
                           if (file) {
                             setLogoFile(file)
                             const reader = new FileReader()
-                            reader.onload = () => setLogoUrl(reader.result)
+                            reader.onload = () => {
+                              if (typeof reader.result === "string") {
+                                setLogoUrl(reader.result)
+                              }
+                            }
                             reader.readAsDataURL(file)
                           }
                         }}

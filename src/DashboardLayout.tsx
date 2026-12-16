@@ -42,7 +42,12 @@ export default function DashboardLayout() {
   );
 }
 
-function SidebarLink({ to, label }) {
+interface SidebarLinkProps {
+  to: string;
+  label: string;
+}
+
+function SidebarLink({ to, label }: SidebarLinkProps) {
   return (
     <NavLink
       to={to}

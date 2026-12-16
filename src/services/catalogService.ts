@@ -3,7 +3,52 @@ import api from "./api"
 export const TAX_RATE = 0.14
 export const SERVICE_FEE = 500
 
-export const catalogProducts = [
+// Temporary minimal catalog types — replaced by Zod-inferred types in Phase 2.
+export interface CatalogProduct {
+  id: string
+  name: string
+  category?: string
+  vendor?: string
+  sku?: string
+  material?: string
+  dimensions?: string
+  unit?: string
+  price: number
+  quantity: number
+  image?: string
+  matchScore?: number
+  matchedName?: string
+}
+
+export interface CatalogRecord {
+  id: string
+  name: string
+  projectId?: string
+  roomType?: string
+  style?: string
+  budget: number
+  createdAt: string
+  updatedAt?: string
+  products: CatalogProduct[]
+}
+
+export interface CatalogTotals {
+  subtotal: number
+  tax: number
+  fees: number
+  total: number
+  remainingBudget: number
+  isOverBudget: boolean
+}
+
+export interface SendCatalogEmailInput {
+  email: string
+  catalog: CatalogRecord
+  totals: CatalogTotals
+  shareUrl: string
+}
+
+export const catalogProducts: CatalogProduct[] = [
   {
     id: "sofa-grey",
     name: "Modern 3-Seater Sofa - Grey",
@@ -66,7 +111,13 @@ export const catalogProducts = [
   },
 ]
 
-export const seedCatalogs = [
+const bedroomSeedProducts: CatalogProduct[] = [
+  catalogProducts[0],
+  catalogProducts[1],
+  catalogProducts[4],
+].filter((item): item is CatalogProduct => item !== undefined)
+
+export const seedCatalogs: CatalogRecord[] = [
   {
     id: "1",
     name: "Modern Living Room",
@@ -85,7 +136,7 @@ export const seedCatalogs = [
     style: "Scandinavian",
     budget: 38000,
     createdAt: "2026-05-07",
-    products: [catalogProducts[0], catalogProducts[1], catalogProducts[4]],
+    products: bedroomSeedProducts,
   },
   {
     id: "3",
@@ -102,11 +153,14 @@ export const seedCatalogs = [
   },
 ]
 
-export function formatCurrency(value) {
+export function formatCurrency(value: number | string | undefined): string {
   return `${Math.max(0, Math.round(Number(value) || 0)).toLocaleString()} EGP`
 }
 
-export function calculateCatalogTotals(products, budget = 0) {
+export function calculateCatalogTotals(
+  products: ReadonlyArray<{ price: number; quantity: number }>,
+  budget: number | string = 0
+): CatalogTotals {
   const subtotal = products.reduce(
     (sum, product) => sum + product.price * product.quantity,
     0
@@ -126,7 +180,7 @@ export function calculateCatalogTotals(products, budget = 0) {
   }
 }
 
-export function getCatalogs() {
+export function getCatalogs(): CatalogRecord[] {
   const stored = getStoredCatalogs()
   const storedIds = new Set(stored.map((catalog) => catalog.id))
   const deletedIds = new Set(getDeletedCatalogIds())
@@ -138,20 +192,20 @@ export function getCatalogs() {
   ]
 }
 
-export function getCatalogById(id) {
+export function getCatalogById(id: string): CatalogRecord | undefined {
   return getCatalogs().find((catalog) => catalog.id === id) || seedCatalogs[0]
 }
 
-export function saveCatalog(catalog) {
+export function saveCatalog(catalog: CatalogRecord): void {
   const catalogs = getStoredCatalogs()
-  const nextCatalogs = [
+  const nextCatalogs: CatalogRecord[] = [
     { ...catalog, updatedAt: new Date().toISOString() },
     ...catalogs.filter((item) => item.id !== catalog.id),
   ]
   localStorage.setItem("casaMoodCatalogs", JSON.stringify(nextCatalogs))
 }
 
-export function deleteCatalog(catalogId) {
+export function deleteCatalog(catalogId: string): void {
   const catalogs = getStoredCatalogs().filter((catalog) => catalog.id !== catalogId)
   const deletedIds = new Set(getDeletedCatalogIds())
 
@@ -163,25 +217,36 @@ export function deleteCatalog(catalogId) {
   localStorage.setItem("casaMoodDeletedCatalogs", JSON.stringify([...deletedIds]))
 }
 
-export function getStoredCatalogs() {
+export function getStoredCatalogs(): CatalogRecord[] {
   try {
-    return JSON.parse(localStorage.getItem("casaMoodCatalogs") || "[]")
+    const parsed: unknown = JSON.parse(localStorage.getItem("casaMoodCatalogs") || "[]")
+    return Array.isArray(parsed) ? (parsed as CatalogRecord[]) : []
   } catch {
     return []
   }
 }
 
-export function getDeletedCatalogIds() {
+export function getDeletedCatalogIds(): string[] {
   try {
-    return JSON.parse(localStorage.getItem("casaMoodDeletedCatalogs") || "[]")
+    const parsed: unknown = JSON.parse(
+      localStorage.getItem("casaMoodDeletedCatalogs") || "[]"
+    )
+    return Array.isArray(parsed)
+      ? parsed.filter((item): item is string => typeof item === "string")
+      : []
   } catch {
     return []
   }
 }
 
-export async function sendCatalogEmail({ email, catalog, totals, shareUrl }) {
+export async function sendCatalogEmail({
+  email,
+  catalog,
+  totals,
+  shareUrl,
+}: SendCatalogEmailInput): Promise<Record<string, unknown>> {
   try {
-    const { data } = await api.post("/send-catalog-email", {
+    const { data } = await api.post<Record<string, unknown>>("/send-catalog-email", {
       to: email,
       subject: `CASA MOOD Catalog: ${catalog.name}`,
       catalog,
@@ -196,12 +261,16 @@ export async function sendCatalogEmail({ email, catalog, totals, shareUrl }) {
   }
 }
 
-export function buildShareUrl(catalogId) {
+export function buildShareUrl(catalogId: string): string {
   const origin = window.location.origin
   return `${origin}/dashboard/catalog/${catalogId}?shared=true`
 }
 
-export function buildEmailBody(catalog, totals, shareUrl) {
+export function buildEmailBody(
+  catalog: CatalogRecord,
+  totals: CatalogTotals,
+  shareUrl: string
+): string {
   const productLines = catalog.products
     .map(
       (product) =>

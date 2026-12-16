@@ -11,12 +11,31 @@ import {
   Package,
   Trash2,
   Image as ImageIcon,
-  Wind
+  Wind,
+  type LucideIcon,
 } from "lucide-react";
 import { getApiErrorMessage } from "./services/api";
 import { createCategory, getCategories } from "./services/categoryService";
 
-const fallbackCategories = [
+interface CategoryItem {
+  id: string | number;
+  name: string;
+  products: number;
+  growth: number;
+}
+
+interface RawCategory {
+  id?: string | number;
+  categoryId?: string | number;
+  name?: string;
+  categoryName?: string;
+  productsCount?: number;
+  productCount?: number;
+  products?: number;
+  growth?: number;
+}
+
+const fallbackCategories: CategoryItem[] = [
   { id: 1, name: "Sofas", products: 245, growth: 12 },
   { id: 2, name: "Chairs", products: 312, growth: 8 },
   { id: 3, name: "Tables", products: 189, growth: 15 },
@@ -27,7 +46,7 @@ const fallbackCategories = [
   { id: 8, name: "Outdoor", products: 98, growth: 22 },
 ];
 
-const iconMap = {
+const iconMap: Record<string, LucideIcon> = {
   "Sofas": Sofa,
   "Chairs": Armchair,
   "Tables": Table,
@@ -40,7 +59,7 @@ const iconMap = {
   "Curtains": Wind,
 };
 
-function getIconForCategory(name) {
+function getIconForCategory(name: string): LucideIcon {
   const normalizedName = (name || "").trim().toLowerCase();
   for (const [key, Icon] of Object.entries(iconMap)) {
     if (key.toLowerCase() === normalizedName) {
@@ -50,17 +69,19 @@ function getIconForCategory(name) {
   return Package; // Default icon
 }
 
-function unwrapList(data) {
-  if (Array.isArray(data)) return data;
-  if (Array.isArray(data?.data)) return data.data;
-  if (Array.isArray(data?.items)) return data.items;
-  if (Array.isArray(data?.categories)) return data.categories;
+function unwrapList(data: unknown): RawCategory[] {
+  if (Array.isArray(data)) return data as RawCategory[];
+  if (data && typeof data === "object") {
+    const obj = data as Record<string, unknown>;
+    if (Array.isArray(obj.data)) return obj.data as RawCategory[];
+    if (Array.isArray(obj.items)) return obj.items as RawCategory[];
+    if (Array.isArray(obj.categories)) return obj.categories as RawCategory[];
+  }
   return [];
 }
 
-function normalizeCategory(category) {
+function normalizeCategory(category: RawCategory): CategoryItem {
   return {
-    ...category,
     id: category.id ?? category.categoryId ?? Date.now(),
     name: category.name ?? category.categoryName ?? "Untitled Category",
     products: category.productsCount ?? category.productCount ?? category.products ?? 0,
@@ -69,22 +90,22 @@ function normalizeCategory(category) {
 }
 
 export default function Categories() {
-  const [hovered, setHovered] = useState(null);
+  const [hovered, setHovered] = useState<string | number | null>(null);
   const [showModal, setShowModal] = useState(false);
   const [newCategory, setNewCategory] = useState("");
-  const [catList, setCatList] = useState(fallbackCategories);
+  const [catList, setCatList] = useState<CategoryItem[]>(fallbackCategories);
   const [error, setError] = useState("");
 
   useEffect(() => {
     async function loadCategories() {
       try {
-        const data = await getCategories();
-        const apiCategories = unwrapList(data).map(normalizeCategory);
+        const res = await getCategories();
+        const apiCategories = unwrapList(res.data).map(normalizeCategory);
 
         if (apiCategories.length > 0) {
           setCatList(apiCategories);
         }
-      } catch (error) {
+      } catch (error: unknown) {
         setError(getApiErrorMessage(error, "Showing sample categories because categories could not be loaded."));
       }
     }
@@ -115,7 +136,7 @@ export default function Categories() {
     setShowModal(false);
   };
 
-  const handleDelete = (id) => {
+  const handleDelete = (id: string | number) => {
     // There is no DELETE endpoint in the API, so we just remove it from the UI for now.
     setCatList((prev) => prev.filter((cat) => cat.id !== id));
   };

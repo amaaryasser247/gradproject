@@ -1,12 +1,32 @@
-import React, { useState } from "react"
+import { useState, type ChangeEvent } from "react"
 import { useNavigate } from "react-router-dom"
 import { getApiErrorMessage } from "./services/api"
 import { createProduct } from "./services/productService"
 
+interface AddProductFormState {
+  name: string
+  category: string
+  price: string
+  material: string
+  length: string
+  width: string
+  height: string
+  stock: string
+  description: string
+  image: string | null
+}
+
+const CATEGORY_MAP: Record<string, number> = {
+  Seating: 1,
+  Tables: 2,
+  Lighting: 3,
+  Decor: 4,
+}
+
 export default function AddProduct() {
   const navigate = useNavigate()
 
-  const [form, setForm] = useState({
+  const [form, setForm] = useState<AddProductFormState>({
     name: "",
     category: "Seating",
     price: "",
@@ -18,16 +38,18 @@ export default function AddProduct() {
     description: "",
     image: null
   })
-  const [imageFile, setImageFile] = useState(null)
+  const [imageFile, setImageFile] = useState<File | null>(null)
   const [error, setError] = useState("")
   const [isSubmitting, setIsSubmitting] = useState(false)
 
-  const handleChange = (e) => {
+  const handleChange = (
+    e: ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>
+  ) => {
     setForm({ ...form, [e.target.name]: e.target.value })
   }
 
-  const handleImage = (e) => {
-    const file = e.target.files[0]
+  const handleImage = (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0]
     if (file) {
       setImageFile(file)
       setForm({ ...form, image: URL.createObjectURL(file) })
@@ -46,22 +68,21 @@ export default function AddProduct() {
 
     const formData = new FormData()
     formData.append("Name", form.name)
-    formData.append("Price", Number(form.price) || 0)
+    formData.append("Price", String(Number(form.price) || 0))
     formData.append("Material", form.material || "")
-    formData.append("Length", Number(form.length) || 0)
-    formData.append("Width", Number(form.width) || 0)
-    formData.append("Height", Number(form.height) || 0)
-    formData.append("Stock", Number(form.stock) || 0)
+    formData.append("Length", String(Number(form.length) || 0))
+    formData.append("Width", String(Number(form.width) || 0))
+    formData.append("Height", String(Number(form.height) || 0))
+    formData.append("Stock", String(Number(form.stock) || 0))
     formData.append("Description", form.description || "")
     
-    const categoryMap = { "Seating": 1, "Tables": 2, "Lighting": 3, "Decor": 4 }
-    formData.append("CategoryId", categoryMap[form.category] || 1)
+    formData.append("CategoryId", String(CATEGORY_MAP[form.category] ?? 1))
     formData.append("Image", imageFile)
 
     try {
       await createProduct(formData)
       navigate("/vendor/products")
-    } catch (error) {
+    } catch (error: unknown) {
       setError(getApiErrorMessage(error, "Unable to create product. Please try again."))
     } finally {
       setIsSubmitting(false)
@@ -144,7 +165,7 @@ export default function AddProduct() {
                 name="description"
                 placeholder="Description"
                 className="w-full border p-3 rounded-lg"
-                rows="4"
+                rows={4}
                 onChange={handleChange}
               />
             </div>

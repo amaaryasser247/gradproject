@@ -1,22 +1,39 @@
-import React, { useState } from "react"
+import { useState, type ChangeEvent } from "react"
 import { useLocation, useNavigate } from "react-router-dom"
 import { getApiErrorMessage } from "./services/api"
 import { updateProduct } from "./services/productService"
+
+interface EditProductLocationState {
+  id: string | number
+  name?: string
+  price?: string | number
+  category?: string
+  size?: string
+  stock?: string | number
+  image?: string
+}
+
+const CATEGORY_MAP: Record<string, number> = {
+  Seating: 1,
+  Tables: 2,
+  Lighting: 3,
+  Decor: 4,
+}
 
 export default function EditProduct() {
 
   const location = useLocation()
   const navigate = useNavigate()
 
-  const product = location.state
+  const product = location.state as EditProductLocationState | null
 
   const [name, setName] = useState(product?.name || "")
-  const [price, setPrice] = useState(product?.price || "")
+  const [price, setPrice] = useState(product?.price != null ? String(product.price) : "")
   const [category, setCategory] = useState(product?.category || "")
   const [size, setSize] = useState(product?.size || "")
-  const [stock, setStock] = useState(product?.stock || "")
+  const [stock, setStock] = useState(product?.stock != null ? String(product.stock) : "")
   const [image, setImage] = useState(product?.image || "")
-  const [imageFile, setImageFile] = useState(null)
+  const [imageFile, setImageFile] = useState<File | null>(null)
   const [error, setError] = useState("")
   const [isSubmitting, setIsSubmitting] = useState(false)
 
@@ -34,8 +51,8 @@ export default function EditProduct() {
     )
   }
 
-  const handleImageChange = (e) => {
-    const file = e.target.files[0]
+  const handleImageChange = (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0]
     if (file) {
       setImageFile(file)
       const preview = URL.createObjectURL(file)
@@ -49,13 +66,10 @@ export default function EditProduct() {
 
     const formData = new FormData()
     formData.append("Name", name)
-    formData.append("Price", Number(price) || 0)
-    formData.append("Stock", Number(stock) || 0)
+    formData.append("Price", String(Number(price) || 0))
+    formData.append("Stock", String(Number(stock) || 0))
     
-    // Fallbacks or other fields can go here based on API
-    // If the category is needed as an ID, you might have to map it like in AddProduct
-    const categoryMap = { "Seating": 1, "Tables": 2, "Lighting": 3, "Decor": 4 }
-    if (category) formData.append("CategoryId", categoryMap[category] || 1)
+    if (category) formData.append("CategoryId", String(CATEGORY_MAP[category] ?? 1))
     
     if (size) formData.append("Dimensions", size)
     
@@ -66,7 +80,7 @@ export default function EditProduct() {
     try {
       await updateProduct(product.id, formData)
       navigate("/vendor/products")
-    } catch (error) {
+    } catch (error: unknown) {
       setError(getApiErrorMessage(error, "Unable to update product. Please try again."))
     } finally {
       setIsSubmitting(false)

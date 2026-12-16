@@ -1,7 +1,21 @@
 import { useState } from "react";
 import { Package, TrendingDown, AlertTriangle, Search } from "lucide-react";
 
-const products = [
+type InventoryStatus = "In Stock" | "Low Stock" | "Out of Stock";
+
+interface InventoryProduct {
+  id: number;
+  name: string;
+  category: string;
+  sku: string;
+  stock: number;
+  reserved: number;
+  available: number;
+  status: InventoryStatus;
+  image: string;
+}
+
+const products: InventoryProduct[] = [
   { id: 1, name: "Modern Velvet Sofa",      category: "Sofas",    sku: "SOF-001-NVY", stock: 24, reserved: 3,  available: 21, status: "In Stock",    image: "https://images.unsplash.com/photo-1555041469-a586c61ea9bc?w=80&h=80&fit=crop" },
   { id: 2, name: "Scandinavian Dining Chair",category: "Chairs",   sku: "CHR-045-OAK", stock: 48, reserved: 8,  available: 40, status: "In Stock",    image: "https://images.unsplash.com/photo-1567538096630-e0c55bd6374c?w=80&h=80&fit=crop" },
   { id: 3, name: "Marble Coffee Table",     category: "Tables",   sku: "TBL-023-MRB", stock: 3,  reserved: 1,  available: 2,  status: "Low Stock",  image: "https://images.unsplash.com/photo-1533090481720-856c6e3c1fdc?w=80&h=80&fit=crop" },
@@ -11,13 +25,13 @@ const products = [
   { id: 7, name: "Leather Lounge Chair",    category: "Chairs",   sku: "CHR-034-BRN", stock: 0,  reserved: 0,  available: 0,  status: "Out of Stock", image: "https://images.unsplash.com/photo-1598300042247-d088f8ab3a91?w=80&h=80&fit=crop" },
 ];
 
-const statusStyle = (status) => {
+const statusStyle = (status: InventoryStatus): string => {
   if (status === "In Stock")    return "bg-green-100 text-green-700";
   if (status === "Low Stock")   return "bg-yellow-100 text-yellow-700";
-  if (status === "Out of Stock") return "bg-red-100 text-red-600";
+  return "bg-red-100 text-red-600";
 };
 
-const availableColor = (status) => {
+const availableColor = (status: InventoryStatus): string => {
   if (status === "In Stock")    return "text-accent";
   if (status === "Low Stock")   return "text-accent";
   if (status === "Out of Stock") return "text-accent";
@@ -28,7 +42,7 @@ export default function Inventory() {
   const [search, setSearch] = useState("");
   const [category, setCategory] = useState("All Categories");
   const [stockLevel, setStockLevel] = useState("All Stock Levels");
-  const [selected, setSelected] = useState([]);
+  const [selected, setSelected] = useState<number[]>([]);
 
   const filtered = products.filter((p) => {
     const matchSearch = p.name.toLowerCase().includes(search.toLowerCase()) || p.sku.toLowerCase().includes(search.toLowerCase());
@@ -37,7 +51,7 @@ export default function Inventory() {
     return matchSearch && matchCat && matchStock;
   });
 
-  const toggleSelect = (id) =>
+  const toggleSelect = (id: number) =>
     setSelected((prev) => prev.includes(id) ? prev.filter((i) => i !== id) : [...prev, id]);
 
   const toggleAll = () =>

@@ -3,13 +3,30 @@ import { Link, useNavigate } from "react-router-dom"
 import { getAllProducts } from "./services/productService"
 import { getCategories } from "./services/categoryService"
 
-const BADGE_STYLES = {
+const BADGE_STYLES: Record<string, string> = {
   Popular: "bg-accent text-white",
   "Best Seller": "bg-[#5e6b5f] text-white",
   New: "bg-accent/20 text-accent",
 }
 
-function StarRating({ rating }) {
+interface StoreProduct {
+  id: string | number
+  name: string
+  category: string
+  price: number
+  rating: number
+  votes: number
+  badge: string | null
+  image: string
+  size?: string
+  stock?: number
+}
+
+interface StarRatingProps {
+  rating: number
+}
+
+function StarRating({ rating }: StarRatingProps) {
   return (
     <div className="flex items-center gap-1">
       <svg
@@ -25,7 +42,11 @@ function StarRating({ rating }) {
   )
 }
 
-function ProductCard({ product }) {
+interface ProductCardProps {
+  product: StoreProduct
+}
+
+function ProductCard({ product }: ProductCardProps) {
   const navigate = useNavigate()
   return (
     <div className="bg-card rounded-2xl overflow-hidden shadow-md hover:-translate-y-2 hover:shadow-xl transition-all duration-300 group">
@@ -41,7 +62,7 @@ function ProductCard({ product }) {
         />
         {product.badge && (
           <span
-            className={`absolute top-3 left-3 text-xs font-semibold px-3 py-1 rounded-full ${BADGE_STYLES[product.badge]}`}
+            className={`absolute top-3 left-3 text-xs font-semibold px-3 py-1 rounded-full ${BADGE_STYLES[product.badge] ?? ""}`}
           >
             {product.badge}
           </span>
@@ -80,8 +101,8 @@ export default function Store() {
   const [activeCategory, setActiveCategory] = useState("All")
   const [search, setSearch] = useState("")
   const [sortBy, setSortBy] = useState("default")
-  const [products, setProducts] = useState([])
-  const [categories, setCategories] = useState(["All"])
+  const [products, setProducts] = useState<StoreProduct[]>([])
+  const [categories, setCategories] = useState<string[]>(["All"])
 
   useEffect(() => {
     async function loadData() {
@@ -92,12 +113,17 @@ export default function Store() {
         ])
         setProducts(unwrapProducts(productsData).map(mapProduct))
         
-        const apiCategories = unwrapProducts(categoriesData)
+        const apiCategories = unwrapProducts(categoriesData.data)
         if (apiCategories.length > 0) {
-           const categoryNames = apiCategories.map(c => c.name || c.categoryName)
+           const categoryNames = apiCategories
+             .map((c) => {
+               const name = c.name ?? c.categoryName
+               return typeof name === "string" ? name : ""
+             })
+             .filter(Boolean)
            setCategories(["All", ...categoryNames])
         }
-      } catch (error) {
+      } catch (error: unknown) {
         console.error("Failed to load store data:", error)
       }
     }
@@ -247,15 +273,20 @@ export default function Store() {
   )
 }
 
-function unwrapProducts(data) {
-  if (Array.isArray(data)) return data
-  if (Array.isArray(data?.data)) return data.data
-  if (Array.isArray(data?.items)) return data.items
-  if (Array.isArray(data?.products)) return data.products
+type RawRecord = Record<string, unknown>
+
+function unwrapProducts(data: unknown): RawRecord[] {
+  if (Array.isArray(data)) return data as RawRecord[]
+  if (data && typeof data === "object") {
+    const obj = data as RawRecord
+    if (Array.isArray(obj.data)) return obj.data as RawRecord[]
+    if (Array.isArray(obj.items)) return obj.items as RawRecord[]
+    if (Array.isArray(obj.products)) return obj.products as RawRecord[]
+  }
   return []
 }
 
-function mapProduct(product) {
+function mapProduct(product: RawRecord): StoreProduct {
   const price = Number(
     product.price ??
       product.salePrice ??
@@ -265,27 +296,38 @@ function mapProduct(product) {
       0
   )
 
+  const catObj = product.category as RawRecord | string | undefined
+  const upperCatObj = product.Category as RawRecord | undefined
+  const categoryName =
+    (typeof catObj === "object" && catObj !== null ? catObj.name : undefined) ??
+    upperCatObj?.Name ??
+    product.categoryName ??
+    product.CategoryName ??
+    (typeof catObj === "string" ? catObj : undefined) ??
+    "Furniture"
+
+  const rawId = product.id ?? product.Id ?? product.productId ?? product.ProductId
+  const id: string | number =
+    typeof rawId === "string" || typeof rawId === "number" ? rawId : ""
+
+  const rawBadge = product.badge ?? product.Badge
+  const badge = typeof rawBadge === "string" ? rawBadge : null
+
   return {
-    ...product,
-    id: product.id ?? product.Id ?? product.productId ?? product.ProductId,
-    name: product.name ?? product.Name ?? product.productName ?? "Untitled Product",
-    category:
-      product.category?.name ??
-      product.Category?.Name ??
-      product.categoryName ??
-      product.CategoryName ??
-      product.category ??
-      "Furniture",
+    id,
+    name: String(product.name ?? product.Name ?? product.productName ?? "Untitled Product"),
+    category: String(categoryName),
     price,
     rating: Number(product.rating ?? product.Rating ?? 0),
     votes: Number(product.votes ?? product.Votes ?? product.reviewCount ?? 0),
-    badge: product.badge ?? product.Badge ?? null,
-    image:
+    badge,
+    image: String(
       product.image ??
-      product.Image ??
-      product.imageUrl ??
-      product.ImageUrl ??
-      product.photoUrl ??
-      "https://images.unsplash.com/photo-1555041469-a586c61ea9bc?w=600&q=80",
+        product.Image ??
+        product.imageUrl ??
+        product.ImageUrl ??
+        product.photoUrl ??
+        "https://images.unsplash.com/photo-1555041469-a586c61ea9bc?w=600&q=80"
+    ),
   }
 }

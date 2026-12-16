@@ -1,29 +1,69 @@
-import React, { useEffect, useState } from "react"
+import { useEffect, useState } from "react"
 import { useNavigate } from "react-router-dom"
 import { getApiErrorMessage } from "./services/api"
 import { deleteProduct, getProducts } from "./services/productService"
 
-function unwrapList(data) {
-  if (Array.isArray(data)) return data
-  if (Array.isArray(data?.data)) return data.data
-  if (Array.isArray(data?.items)) return data.items
-  if (Array.isArray(data?.products)) return data.products
+interface RawProduct {
+  id?: string | number
+  productId?: string | number
+  name?: string
+  productName?: string
+  price?: number | string
+  unitPrice?: number | string
+  priceEgp?: number | string
+  category?: string | { name?: string }
+  categoryName?: string
+  size?: string
+  dimensions?: string
+  length?: number | string
+  width?: number | string
+  height?: number | string
+  stock?: number | string
+  quantity?: number | string
+  stockQuantity?: number | string
+  image?: string
+  imageUrl?: string
+  photoUrl?: string
+}
+
+interface ProductItem {
+  id: string | number
+  name: string
+  category: string
+  price: string
+  size: string
+  stock: number
+  image: string
+}
+
+function unwrapList(data: unknown): RawProduct[] {
+  if (Array.isArray(data)) return data as RawProduct[]
+  if (data && typeof data === "object") {
+    const obj = data as Record<string, unknown>
+    if (Array.isArray(obj.data)) return obj.data as RawProduct[]
+    if (Array.isArray(obj.items)) return obj.items as RawProduct[]
+    if (Array.isArray(obj.products)) return obj.products as RawProduct[]
+  }
   return []
 }
 
-function normalizeProduct(product) {
+function normalizeProduct(product: RawProduct): ProductItem {
   const price = product.price ?? product.unitPrice ?? product.priceEgp ?? 0
   const size =
     product.size ||
     product.dimensions ||
     [product.length, product.width, product.height].filter(Boolean).join("x")
 
+  const categoryName =
+    typeof product.category === "object" && product.category !== null
+      ? product.category.name
+      : product.category
+
   return {
-    ...product,
-    id: product.id ?? product.productId,
+    id: product.id ?? product.productId ?? "",
     name: product.name ?? product.productName ?? "Untitled Product",
-    category: product.category?.name ?? product.categoryName ?? product.category ?? "Uncategorized",
-    price: typeof price === "number" ? `${price} EGP` : price,
+    category: categoryName ?? product.categoryName ?? "Uncategorized",
+    price: typeof price === "number" ? `${price} EGP` : String(price),
     size: size || "N/A",
     stock: Number(product.stock ?? product.quantity ?? product.stockQuantity ?? 0),
     image:
@@ -42,7 +82,7 @@ export default function Products() {
   const [category, setCategory] = useState("All Categories")
   const [stock, setStock] = useState("All Stock Status")
 
-  const [products, setProducts] = useState([])
+  const [products, setProducts] = useState<ProductItem[]>([])
   const [error, setError] = useState("")
 
   useEffect(() => {
@@ -54,7 +94,7 @@ export default function Products() {
         if (apiProducts.length > 0) {
           setProducts(apiProducts)
         }
-      } catch (error) {
+      } catch (error: unknown) {
         setError(getApiErrorMessage(error, "Showing sample products because products could not be loaded."))
       }
     }
@@ -76,21 +116,21 @@ export default function Products() {
     return matchSearch && matchCategory && matchStock
   })
 
-  const handleDelete = async (id) => {
+  const handleDelete = async (id: string | number) => {
     setProducts(prev => prev.filter(p => p.id !== id))
 
     try {
       await deleteProduct(id)
-    } catch (error) {
+    } catch (error: unknown) {
       setError(getApiErrorMessage(error, "Product was removed locally, but the API delete failed."))
     }
   }
 
-  const handleEdit = (product) => {
+  const handleEdit = (product: ProductItem) => {
     navigate("/vendor/edit-product", { state: product })
   }
 
-  const handleView = (product) => {
+  const handleView = (product: ProductItem) => {
     navigate("/vendor/product-preview", { state: product })
   }
 

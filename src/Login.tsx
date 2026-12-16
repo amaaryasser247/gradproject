@@ -1,4 +1,5 @@
 import { useState } from "react"
+import axios from "axios"
 import { Mail, Lock } from "lucide-react"
 import { Link, useNavigate } from "react-router-dom"
 import { getApiErrorMessage } from "./services/api"
@@ -23,9 +24,9 @@ const handleLogin = async () => {
     const { data } = await loginUser({ email, password })
     const role = data?.role?.toLowerCase()
     navigate(role === "vendor" ? "/vendor/products" : "/", { replace: true })
-  } catch (error) {
+  } catch (error: unknown) {
     // Backend returns an empty 500 for wrong email/password
-    if (error?.response?.status === 500 || error?.response?.status === 400) {
+    if (axios.isAxiosError(error) && (error.response?.status === 500 || error.response?.status === 400)) {
       setError("Incorrect email or password.")
     } else {
       setError(getApiErrorMessage(error, "Unable to sign in. Please check your credentials."))
