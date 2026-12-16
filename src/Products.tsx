@@ -6,6 +6,7 @@ import {
   useProductsQuery,
 } from "@/queries/products"
 import { prefetchAddProductRoute } from "@/queries/prefetch"
+import { optimizeImage } from "@/utils/image"
 import type { Product } from "@/schemas/api"
 
 export default function Products() {
@@ -133,8 +134,12 @@ export default function Products() {
             >
               <div className="flex items-center gap-3">
                 <img
-                  src={p.image}
+                  src={optimizeImage(p.image, 96)}
                   alt={p.name}
+                  width={48}
+                  height={48}
+                  loading="lazy"
+                  decoding="async"
                   className="w-12 h-12 rounded-lg object-cover"
                 />
                 <div>

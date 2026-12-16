@@ -1,4 +1,6 @@
+import { Suspense } from "react"
 import { Outlet, useLocation } from "react-router-dom"
+import ContentSkeleton from "@/components/ContentSkeleton"
 import Sidebar from "./Sidebar"
 
 export default function VendorLayout() {
@@ -6,7 +8,11 @@ export default function VendorLayout() {
   const hideSidebar = location.pathname === "/vendor/store"
 
   if (hideSidebar) {
-    return <Outlet />
+    return (
+      <Suspense fallback={<ContentSkeleton />}>
+        <Outlet />
+      </Suspense>
+    )
   }
 
   return (
@@ -16,7 +22,9 @@ export default function VendorLayout() {
       </aside>
 
       <main className="min-w-0 flex-1 bg-background text-foreground">
-        <Outlet />
+        <Suspense fallback={<ContentSkeleton />}>
+          <Outlet />
+        </Suspense>
       </main>
     </div>
   )

@@ -1,4 +1,6 @@
+import { Suspense } from "react";
 import { NavLink, Outlet } from "react-router-dom";
+import ContentSkeleton from "@/components/ContentSkeleton";
 import { useAuth } from "@/auth/useAuth";
 import { getInitials } from "@/utils/user";
 import {
@@ -48,7 +50,9 @@ export default function DashboardLayout() {
 
       
       <main className="min-w-0 w-full flex-1 max-w-none px-6 py-8 lg:px-8 lg:py-10">
-        <Outlet />
+        <Suspense fallback={<ContentSkeleton />}>
+          <Outlet />
+        </Suspense>
       </main>
     </div>
   );

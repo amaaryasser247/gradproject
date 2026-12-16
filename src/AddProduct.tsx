@@ -4,6 +4,7 @@ import { zodResolver } from "@hookform/resolvers/zod"
 import { useNavigate } from "react-router-dom"
 import { getApiErrorMessage } from "./services/api"
 import { useCreateProductMutation } from "@/queries/products"
+import { compressImage } from "@/utils/image"
 import {
   addProductSchema,
   getCategoryId,
@@ -70,7 +71,8 @@ export default function AddProduct() {
     formData.append("Stock", String(values.stock))
     formData.append("Description", values.description || "")
     formData.append("CategoryId", String(getCategoryId(values.category)))
-    formData.append("Image", values.image)
+    const uploadImage = await compressImage(values.image)
+    formData.append("Image", uploadImage)
 
     try {
       await createProductMutation.mutateAsync(formData)
@@ -274,6 +276,7 @@ export default function AddProduct() {
                 <img
                   src={imagePreview}
                   alt={previewName || "Product preview"}
+                  decoding="async"
                   className="w-full h-full object-cover"
                 />
               ) : (

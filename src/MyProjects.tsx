@@ -3,6 +3,7 @@ import { useAuth } from "@/auth/useAuth"
 import { getFirstName } from "@/utils/user"
 import { useProjectsQuery } from "@/queries/projects"
 import { prefetchProjectDetailRoute, prefetchUploadRoute } from "@/queries/prefetch"
+import { optimizeImage } from "@/utils/image"
 
 export default function MyProjects() {
   const navigate = useNavigate()
@@ -166,8 +167,12 @@ export default function MyProjects() {
                 <div className="rounded-2xl overflow-hidden shadow-sm hover:shadow-lg transition cursor-pointer">
                   <div className="relative">
                     <img
-                      src={project.imageUrl}
+                      src={optimizeImage(project.imageUrl, 600)}
                       alt={project.name}
+                      width={600}
+                      height={224}
+                      loading="lazy"
+                      decoding="async"
                       className="w-full h-56 object-cover rounded-t-2xl"
                     />
                     <span className="absolute top-4 right-4 bg-green-100 text-green-700 px-3 py-1 rounded-full text-sm">

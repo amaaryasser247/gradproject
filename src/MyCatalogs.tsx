@@ -10,6 +10,7 @@ import {
   saveCatalog,
 } from "./services/catalogService"
 import { prefetchCatalogDetailRoute } from "@/queries/prefetch"
+import { optimizeImage } from "@/utils/image"
 
 export default function MyCatalogs() {
   const navigate = useNavigate()
@@ -49,16 +50,21 @@ export default function MyCatalogs() {
   }
 
   const filteredCatalogs = useMemo(() => {
-    return catalogs.filter((catalog) => {
-      const totals = calculateCatalogTotals(catalog.products, catalog.budget)
-      const matchesSearch = catalog.name.toLowerCase().includes(search.toLowerCase())
-      const matchesFilter =
-        filter === "All" ||
-        (filter === "Within Budget" && !totals.isOverBudget) ||
-        (filter === "Over Budget" && totals.isOverBudget)
+    const query = search.toLowerCase()
+    return catalogs
+      .map((catalog) => ({
+        catalog,
+        totals: calculateCatalogTotals(catalog.products, catalog.budget),
+      }))
+      .filter(({ catalog, totals }) => {
+        const matchesSearch = catalog.name.toLowerCase().includes(query)
+        const matchesFilter =
+          filter === "All" ||
+          (filter === "Within Budget" && !totals.isOverBudget) ||
+          (filter === "Over Budget" && totals.isOverBudget)
 
-      return matchesSearch && matchesFilter
-    })
+        return matchesSearch && matchesFilter
+      })
   }, [catalogs, filter, search])
 
   return (
@@ -121,10 +127,7 @@ export default function MyCatalogs() {
         </div>
       ) : (
         <div className="grid gap-6 xl:grid-cols-2">
-          {filteredCatalogs.map((catalog) => {
-            const totals = calculateCatalogTotals(catalog.products, catalog.budget)
-
-            return (
+          {filteredCatalogs.map(({ catalog, totals }) => (
               <Link
                 key={catalog.id}
                 to={`/dashboard/catalog/${catalog.id}`}
@@ -137,8 +140,12 @@ export default function MyCatalogs() {
                     {catalog.products.slice(0, 4).map((product) => (
                       <img
                         key={product.id}
-                        src={product.image}
+                        src={optimizeImage(product.image, 180)}
                         alt={product.name}
+                        width={90}
+                        height={96}
+                        loading="lazy"
+                        decoding="async"
                         className="h-24 w-full rounded-xl object-cover"
                       />
                     ))}
@@ -206,8 +213,7 @@ export default function MyCatalogs() {
                   </div>
                 </div>
               </Link>
-            )
-          })}
+          ))}
         </div>
       )}
     </div>

@@ -1,7 +1,8 @@
-import { useMemo, useState } from "react"
+import { memo, useDeferredValue, useMemo, useState } from "react"
 import { Link, useNavigate } from "react-router-dom"
 import { useProductsQuery } from "@/queries/products"
 import { useCategoriesQuery } from "@/queries/categories"
+import { optimizeImage } from "@/utils/image"
 import type { Product } from "@/schemas/api"
 
 const BADGE_STYLES: Record<string, string> = {
@@ -34,17 +35,24 @@ interface ProductCardProps {
   product: Product
 }
 
-function ProductCard({ product }: ProductCardProps) {
+const ProductCard = memo(function ProductCard({ product }: ProductCardProps) {
   const navigate = useNavigate()
   return (
-    <div className="bg-card rounded-2xl overflow-hidden shadow-md hover:-translate-y-2 hover:shadow-xl transition-all duration-300 group">
+    <div
+      className="bg-card rounded-2xl overflow-hidden shadow-md hover:-translate-y-2 hover:shadow-xl transition-all duration-300 group"
+      style={{ contentVisibility: "auto", containIntrinsicSize: "auto 340px" }}
+    >
       <div
         className="relative overflow-hidden h-52 cursor-pointer"
         onClick={() => navigate("/vendor/product-preview", { state: product })}
       >
         <img
-          src={product.storeImage}
+          src={optimizeImage(product.storeImage, 400)}
           alt={product.name}
+          width={400}
+          height={208}
+          loading="lazy"
+          decoding="async"
           className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
         />
         {product.badge && (
@@ -85,11 +93,12 @@ function ProductCard({ product }: ProductCardProps) {
       </div>
     </div>
   )
-}
+})
 
 export default function Store() {
   const [activeCategory, setActiveCategory] = useState("All")
   const [search, setSearch] = useState("")
+  const deferredSearch = useDeferredValue(search)
   const [sortBy, setSortBy] = useState("default")
 
   const { data: products = [] } = useProductsQuery()
@@ -103,18 +112,21 @@ export default function Store() {
     [apiCategories]
   )
 
-  const filtered = products
-    .filter(
-      (p) =>
-        (activeCategory === "All" || p.category === activeCategory) &&
-        p.name.toLowerCase().includes(search.toLowerCase())
-    )
-    .sort((a, b) => {
-      if (sortBy === "price-asc") return a.price - b.price
-      if (sortBy === "price-desc") return b.price - a.price
-      if (sortBy === "rating") return b.rating - a.rating
-      return 0
-    })
+  const filtered = useMemo(() => {
+    const query = deferredSearch.toLowerCase()
+    return products
+      .filter(
+        (p) =>
+          (activeCategory === "All" || p.category === activeCategory) &&
+          p.name.toLowerCase().includes(query)
+      )
+      .sort((a, b) => {
+        if (sortBy === "price-asc") return a.price - b.price
+        if (sortBy === "price-desc") return b.price - a.price
+        if (sortBy === "rating") return b.rating - a.rating
+        return 0
+      })
+  }, [products, activeCategory, deferredSearch, sortBy])
 
   return (
     <div className="bg-background min-h-screen font-sans text-foreground">

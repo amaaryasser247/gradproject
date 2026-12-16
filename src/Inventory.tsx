@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Package, TrendingDown, AlertTriangle, Search } from "lucide-react";
+import { optimizeImage } from "@/utils/image";
 
 type InventoryStatus = "In Stock" | "Low Stock" | "Out of Stock";
 
@@ -157,7 +158,15 @@ export default function Inventory() {
                   </td>
                   <td className="p-4">
                     <div className="flex items-center gap-3">
-                      <img src={item.image} alt={item.name} className="w-12 h-12 rounded-xl object-cover" />
+                      <img
+                        src={optimizeImage(item.image, 96)}
+                        alt={item.name}
+                        width={48}
+                        height={48}
+                        loading="lazy"
+                        decoding="async"
+                        className="w-12 h-12 rounded-xl object-cover"
+                      />
                       <div>
                         <p className="font-semibold text-foreground">{item.name}</p>
                         <p className="text-gray-400 text-xs">{item.category}</p>

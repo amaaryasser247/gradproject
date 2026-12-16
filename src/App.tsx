@@ -4,6 +4,7 @@ import {
   prefetchStoreRoute,
   prefetchUploadRoute,
 } from "@/queries/prefetch"
+import { optimizeImage } from "@/utils/image"
 
 interface CardProps {
   icon: ReactNode
@@ -298,8 +299,12 @@ function App() {
         <div className="flex items-center gap-5">
 
           <img
-            src="https://images.unsplash.com/photo-1544005313-94ddf0286df2"
+            src={optimizeImage("https://images.unsplash.com/photo-1544005313-94ddf0286df2", 128)}
             alt="Sara Ahmed"
+            width={64}
+            height={64}
+            loading="lazy"
+            decoding="async"
             className="w-16 h-16 rounded-full object-cover"
           />
 
@@ -332,8 +337,12 @@ function App() {
         <div className="flex items-center gap-5">
 
           <img
-            src="https://images.unsplash.com/photo-1506794778202-cad84cf45f1d"
+            src={optimizeImage("https://images.unsplash.com/photo-1506794778202-cad84cf45f1d", 128)}
             alt="Khaled Ibrahim"
+            width={64}
+            height={64}
+            loading="lazy"
+            decoding="async"
             className="w-16 h-16 rounded-full object-cover"
           />
 

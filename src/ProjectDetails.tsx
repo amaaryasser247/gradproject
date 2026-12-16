@@ -1,6 +1,6 @@
-import { useMemo, useState, type SyntheticEvent } from "react"
+import { useCallback, useMemo, useState, type SyntheticEvent } from "react"
 import { useNavigate, useParams } from "react-router-dom"
-import { ChevronDown, ChevronUp, Eye, X } from "lucide-react"
+import { X } from "lucide-react"
 import {
   calculateCatalogTotals,
   formatCurrency,
@@ -10,6 +10,8 @@ import {
   useCreateProposalMutation,
   useProjectQuery,
 } from "@/queries/projects"
+import DetectedItemsList from "@/components/DetectedItemsList"
+import { optimizeImage } from "@/utils/image"
 import type { MatchedProduct, ProjectSelectedProduct } from "@/schemas/api"
 
 export default function ProjectDetails() {
@@ -54,56 +56,79 @@ export default function ProjectDetails() {
   )
   const selectedMatched = selectedMatchedOverride ?? initialSelectedMatched
 
-  const detectedItems = project?.detectedObjects ?? []
+  const detectedItems = useMemo(
+    () => project?.detectedObjects ?? [],
+    [project?.detectedObjects]
+  )
+
+  const quantitiesById = useMemo(() => {
+    const map: Record<string, number> = {}
+    for (const p of products) {
+      map[p.id] = p.quantity
+    }
+    return map
+  }, [products])
 
   const totals = useMemo(
     () => calculateCatalogTotals(products, budget),
     [budget, products]
   )
 
-  const toggleMatchedProduct = (detectedId: string, mp: MatchedProduct) => {
-    const key = `${detectedId}-${mp.id}`
-    const baseSelected = selectedMatchedOverride ?? initialSelectedMatched
-    const updated = { ...baseSelected }
-    if (updated[key]) {
-      delete updated[key]
-      setSelectedMatchedOverride(updated)
-      setProductsOverride((curr) =>
-        (curr ?? products).filter((p) => p.id !== mp.id)
-      )
-    } else {
-      updated[key] = true
-      setSelectedMatchedOverride(updated)
-      setProductsOverride((curr) => {
-        const list = curr ?? products
-        if (list.find((p) => p.id === mp.id)) return list
-        return [
-          ...list,
-          {
-            ...mp,
-            quantity: 1,
-            mapKey: key,
-            sku: `MAT-${mp.id}`,
-          },
-        ]
+  const handleToggleExpand = useCallback((itemId: string) => {
+    setExpandedItem((curr) => (curr === itemId ? null : itemId))
+  }, [])
+
+  const toggleMatchedProduct = useCallback(
+    (detectedId: string, mp: MatchedProduct) => {
+      const key = `${detectedId}-${mp.id}`
+      setSelectedMatchedOverride((prev) => {
+        const base = prev ?? initialSelectedMatched
+        const updated = { ...base }
+        if (updated[key]) {
+          delete updated[key]
+          setProductsOverride((curr) =>
+            (curr ?? project?.selectedProducts ?? []).filter(
+              (p) => p.id !== mp.id
+            )
+          )
+        } else {
+          updated[key] = true
+          setProductsOverride((curr) => {
+            const list = curr ?? project?.selectedProducts ?? []
+            if (list.find((p) => p.id === mp.id)) return list
+            return [
+              ...list,
+              {
+                ...mp,
+                quantity: 1,
+                mapKey: key,
+                sku: `MAT-${mp.id}`,
+              },
+            ]
+          })
+        }
+        return updated
       })
-    }
-  }
+    },
+    [initialSelectedMatched, project?.selectedProducts]
+  )
 
-  const getMatchedQuantity = (mpId: string): number => {
-    const found = products.find((p) => p.id === mpId)
-    return found ? found.quantity : 1
-  }
-
-  const updateMatchedQuantity = (mpId: string, delta: number) => {
-    setProductsOverride((curr) =>
-      (curr ?? products).map((p) =>
-        p.id === mpId
-          ? { ...p, quantity: Math.max(1, p.quantity + delta) }
-          : p
+  const updateMatchedQuantity = useCallback(
+    (mpId: string, delta: number) => {
+      setProductsOverride((curr) =>
+        (curr ?? project?.selectedProducts ?? []).map((p) =>
+          p.id === mpId
+            ? { ...p, quantity: Math.max(1, p.quantity + delta) }
+            : p
+        )
       )
-    )
-  }
+    },
+    [project?.selectedProducts]
+  )
+
+  const handleViewProduct = useCallback((mp: MatchedProduct) => {
+    setViewProduct(mp)
+  }, [])
 
   const generateCatalog = async () => {
     setMutationError(null)
@@ -183,13 +208,18 @@ export default function ProjectDetails() {
             </div>
           ) : (
             <img
-              src={project?.detection_Image_Url || project?.imageUrl}
+              src={optimizeImage(
+                project?.detection_Image_Url || project?.imageUrl,
+                1200
+              )}
               alt="Detected room"
-              className="w-full h-auto rounded-2xl shadow-inner border border-border"
+              decoding="async"
+              fetchPriority="high"
+              className="w-full h-auto aspect-video object-cover rounded-2xl shadow-inner border border-border"
               onError={(e: SyntheticEvent<HTMLImageElement>) => {
                 e.currentTarget.onerror = null
                 e.currentTarget.src =
-                  "https://images.unsplash.com/photo-1505691938895-1758d7feb511?w=1200&q=80"
+                  "https://images.unsplash.com/photo-1505691938895-1758d7feb511?w=1200&q=70&auto=format&fit=crop"
               }}
             />
           )}
@@ -215,155 +245,16 @@ export default function ProjectDetails() {
               </span>
             </div>
 
-            <div
-              className="divide-y overflow-y-auto"
-              style={{ maxHeight: "420px" }}
-            >
-              {detectedItems.map((item) => {
-                const isExpanded = expandedItem === item.id
-                const selectedCount = item.matchedProducts.filter(
-                  (mp) => selectedMatched[`${item.id}-${mp.id}`]
-                ).length
-
-                return (
-                  <div key={item.id} className="p-5">
-                    <div
-                      className="flex items-center gap-4 cursor-pointer select-none"
-                      onClick={() =>
-                        setExpandedItem(isExpanded ? null : item.id)
-                      }
-                    >
-                      <div className="relative w-16 h-16 rounded-xl overflow-hidden border border-border shrink-0 bg-gray-100">
-                        {item.cropUrl ? (
-                          <img
-                            src={item.cropUrl}
-                            alt={`croppedimg-${item.label}`}
-                            className="w-full h-full object-cover"
-                          />
-                        ) : (
-                          <div className="w-full h-full animate-pulse bg-gray-200 rounded-xl" />
-                        )}
-                        <div className="absolute inset-0 border-2 border-[#d97757] rounded-xl opacity-50 pointer-events-none" />
-                      </div>
-
-                      <div className="flex-1 min-w-0">
-                        <p className="font-semibold text-foreground">
-                          {item.label}
-                        </p>
-                        <div className="flex items-center gap-2 mt-1 flex-wrap">
-                          <span className="text-xs bg-gray-100 text-muted-foreground px-2 py-0.5 rounded-full">
-                            {item.category}
-                          </span>
-                          {selectedCount > 0 && (
-                            <span className="text-xs bg-accent/10 text-accent font-semibold px-2 py-0.5 rounded-full">
-                              {selectedCount} selected
-                            </span>
-                          )}
-                        </div>
-                      </div>
-
-                      <div className="flex items-center gap-1.5 text-sm text-accent font-medium shrink-0">
-                        <span>{item.matchedProducts.length} matches</span>
-                        {isExpanded ? (
-                          <ChevronUp size={16} />
-                        ) : (
-                          <ChevronDown size={16} />
-                        )}
-                      </div>
-                    </div>
-
-                    {isExpanded && (
-                      <div className="mt-4 ml-20 space-y-2">
-                        {item.matchedProducts.length === 0 ? (
-                          <div className="p-4 text-center rounded-xl border border-dashed border-border bg-gray-50/50">
-                            <p className="text-sm text-gray-400 italic">
-                              No high-confidence matches found (Similarity {">"}{" "}
-                              50%)
-                            </p>
-                          </div>
-                        ) : (
-                          item.matchedProducts.map((mp) => {
-                            const key = `${item.id}-${mp.id}`
-                            const isChecked = !!selectedMatched[key]
-
-                            return (
-                              <div
-                                key={mp.id}
-                                className={`flex items-center gap-3 p-3 rounded-xl border transition-all ${
-                                  isChecked
-                                    ? "border-[#d97757] bg-accent/5"
-                                    : "border-border bg-gray-50"
-                                }`}
-                              >
-                                <input
-                                  type="checkbox"
-                                  checked={isChecked}
-                                  onChange={() =>
-                                    toggleMatchedProduct(item.id, mp)
-                                  }
-                                  className="w-4 h-4 accent-[#d97757] shrink-0 cursor-pointer"
-                                />
-                                <div className="w-10 h-10 rounded-lg overflow-hidden shrink-0 border border-border">
-                                  <img
-                                    src={mp.image}
-                                    alt={mp.name}
-                                    className="w-full h-full object-cover"
-                                  />
-                                </div>
-                                <div className="flex-1 min-w-0">
-                                  <p className="text-sm font-semibold text-foreground truncate">
-                                    {mp.name}
-                                  </p>
-                                  <p className="text-xs text-gray-400">
-                                    {mp.vendor}
-                                  </p>
-                                </div>
-                                <span className="text-sm font-bold text-accent shrink-0">
-                                  {formatCurrency(mp.price)}
-                                </span>
-                                {isChecked && (
-                                  <div className="flex items-center gap-1 shrink-0">
-                                    <button
-                                      type="button"
-                                      onClick={() =>
-                                        updateMatchedQuantity(mp.id, -1)
-                                      }
-                                      className="w-6 h-6 rounded-md border border-border bg-card text-muted-foreground hover:border-[#d97757] hover:text-accent transition text-sm font-bold flex items-center justify-center"
-                                    >
-                                      −
-                                    </button>
-                                    <span className="w-6 text-center text-sm font-semibold text-foreground">
-                                      {getMatchedQuantity(mp.id)}
-                                    </span>
-                                    <button
-                                      type="button"
-                                      onClick={() =>
-                                        updateMatchedQuantity(mp.id, 1)
-                                      }
-                                      className="w-6 h-6 rounded-md border border-border bg-card text-muted-foreground hover:border-[#d97757] hover:text-accent transition text-sm font-bold flex items-center justify-center"
-                                    >
-                                      +
-                                    </button>
-                                  </div>
-                                )}
-                                <button
-                                  type="button"
-                                  onClick={() => setViewProduct(mp)}
-                                  className="p-1.5 rounded-lg border border-border text-gray-400 hover:text-accent hover:border-[#d97757] transition shrink-0"
-                                  aria-label={`View details for ${mp.name}`}
-                                >
-                                  <Eye size={15} />
-                                </button>
-                              </div>
-                            )
-                          })
-                        )}
-                      </div>
-                    )}
-                  </div>
-                )
-              })}
-            </div>
+            <DetectedItemsList
+              items={detectedItems}
+              expandedItem={expandedItem}
+              selectedMatched={selectedMatched}
+              quantitiesById={quantitiesById}
+              onToggleExpand={handleToggleExpand}
+              onToggleProduct={toggleMatchedProduct}
+              onUpdateQuantity={updateMatchedQuantity}
+              onViewProduct={handleViewProduct}
+            />
           </div>
         </div>
 
@@ -447,8 +338,11 @@ export default function ProjectDetails() {
             </div>
             <div className="w-full h-48 overflow-hidden bg-gray-100">
               <img
-                src={viewProduct.image}
+                src={optimizeImage(viewProduct.image, 400)}
                 alt={viewProduct.name}
+                width={320}
+                height={192}
+                decoding="async"
                 className="w-full h-full object-cover"
               />
             </div>

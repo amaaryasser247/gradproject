@@ -1,14 +1,13 @@
-import { useEffect, useMemo, useRef, useState } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { useNavigate, useParams } from "react-router-dom"
 import {
-  Camera,
   FileText,
   Mail,
   Printer,
   Send,
   Share2,
-  Trash2,
 } from "lucide-react"
+import CatalogProductCard from "@/components/CatalogProductCard"
 import {
   buildShareUrl,
   formatCurrency,
@@ -115,38 +114,49 @@ export default function Catalog() {
     setBudgetOverride(parsed.data)
   }
 
-  const updateQuantity = (productId: string, rawQuantity: string) => {
-    const parsed = catalogQuantitySchema.safeParse(rawQuantity)
-    const nextQty = parsed.success ? parsed.data : 1
-    setProductsOverride((current) =>
-      (current ?? products).map((product) =>
-        product.id === productId ? { ...product, quantity: nextQty } : product
+  const updateQuantity = useCallback(
+    (productId: string, rawQuantity: string) => {
+      const parsed = catalogQuantitySchema.safeParse(rawQuantity)
+      const nextQty = parsed.success ? parsed.data : 1
+      setProductsOverride((current) =>
+        (current ?? proposal?.items ?? []).map((product) =>
+          product.id === productId ? { ...product, quantity: nextQty } : product
+        )
       )
-    )
-  }
+    },
+    [proposal?.items]
+  )
 
-  const removeProduct = (productId: string) => {
-    setProductsOverride((current) =>
-      (current ?? products).filter((product) => product.id !== productId)
-    )
-  }
+  const removeProduct = useCallback(
+    (productId: string) => {
+      setProductsOverride((current) =>
+        (current ?? proposal?.items ?? []).filter(
+          (product) => product.id !== productId
+        )
+      )
+    },
+    [proposal?.items]
+  )
 
-  const updateProductImage = (productId: string, file: File | undefined) => {
-    if (!file) return
+  const updateProductImage = useCallback(
+    (productId: string, file: File | undefined) => {
+      if (!file) return
 
-    const imageUrl = URL.createObjectURL(file)
-    objectUrlsRef.current.push(imageUrl)
-    setProductsOverride((current) =>
-      (current ?? products).map((product) => {
-        if (product.id !== productId) return product
-        if (product.image?.startsWith("blob:")) {
-          URL.revokeObjectURL(product.image)
-        }
-        return { ...product, image: imageUrl }
-      })
-    )
-    setStatus("Product image updated")
-  }
+      const imageUrl = URL.createObjectURL(file)
+      objectUrlsRef.current.push(imageUrl)
+      setProductsOverride((current) =>
+        (current ?? proposal?.items ?? []).map((product) => {
+          if (product.id !== productId) return product
+          if (product.image?.startsWith("blob:")) {
+            URL.revokeObjectURL(product.image)
+          }
+          return { ...product, image: imageUrl }
+        })
+      )
+      setStatus("Product image updated")
+    },
+    [proposal?.items]
+  )
 
   const persistCatalog = () => {
     saveCatalog(catalog)
@@ -371,106 +381,13 @@ export default function Catalog() {
 
         <div className="mt-6 grid gap-5 lg:grid-cols-2">
           {products.map((product) => (
-            <article
+            <CatalogProductCard
               key={product.id}
-              className="overflow-hidden rounded-2xl border bg-card shadow-sm"
-            >
-              <div className="relative">
-                <img
-                  src={product.image}
-                  alt={product.name}
-                  className="h-64 w-full object-cover"
-                />
-                <label className="no-print absolute bottom-4 right-4 flex cursor-pointer items-center gap-2 rounded-full bg-card/95 px-4 py-2 text-sm font-semibold text-accent shadow-sm transition hover:bg-[#fff7f4]">
-                  <Camera size={16} />
-                  Change Image
-                  <input
-                    type="file"
-                    accept="image/*"
-                    className="hidden"
-                    onChange={(event) =>
-                      updateProductImage(product.id, event.target.files?.[0])
-                    }
-                  />
-                </label>
-              </div>
-              <div className="space-y-4 p-5">
-                <div className="flex items-start justify-between gap-3">
-                  <div>
-                    <p className="text-sm font-semibold text-accent">
-                      {product.category || "Product"}
-                      {product.matchScore > 0 && (
-                        <span className="ml-2 bg-green-100 text-green-700 px-2 py-0.5 rounded-full text-[10px]">
-                          {product.matchScore}% Match
-                        </span>
-                      )}
-                    </p>
-                    <h3 className="text-lg font-bold text-foreground">
-                      {product.name}
-                    </h3>
-                    {product.matchedName && (
-                      <p className="text-xs text-blue-600 font-medium italic">
-                        Matched: {product.matchedName}
-                      </p>
-                    )}
-                    <p className="text-sm text-muted-foreground">
-                      by {product.vendor || "Vendor"}
-                    </p>
-                  </div>
-                  <button
-                    onClick={() => removeProduct(product.id)}
-                    className="no-print rounded-full border p-2 text-red-500 hover:bg-red-50 transition"
-                    aria-label={`Remove ${product.name}`}
-                  >
-                    <Trash2 size={16} />
-                  </button>
-                </div>
-
-                <div className="grid grid-cols-2 gap-y-2 text-sm text-muted-foreground">
-                  <span>SKU</span>
-                  <span className="text-right text-foreground">
-                    {product.sku || "N/A"}
-                  </span>
-                  <span>Material</span>
-                  <span className="text-right text-foreground">
-                    {product.material || "N/A"}
-                  </span>
-                  <span>Dimensions</span>
-                  <span className="text-right text-foreground">
-                    {product.dimensions || "N/A"}
-                  </span>
-                </div>
-
-                <div className="grid gap-3 rounded-2xl bg-[#fffaf7] p-4 sm:grid-cols-3">
-                  <div>
-                    <p className="text-xs text-muted-foreground">Est. Price</p>
-                    <p className="font-bold text-accent">
-                      {formatCurrency(product.price)}
-                    </p>
-                  </div>
-                  <label>
-                    <span className="text-xs text-muted-foreground">
-                      Quantity ({product.unit || "unit"})
-                    </span>
-                    <input
-                      type="number"
-                      min="1"
-                      value={product.quantity}
-                      onChange={(event) =>
-                        updateQuantity(product.id, event.target.value)
-                      }
-                      className="mt-1 w-full rounded-xl border bg-card px-3 py-2 font-semibold outline-none focus:border-[#C1714A]"
-                    />
-                  </label>
-                  <div>
-                    <p className="text-xs text-muted-foreground">Line total</p>
-                    <p className="font-bold text-foreground">
-                      {formatCurrency(product.price * product.quantity)}
-                    </p>
-                  </div>
-                </div>
-              </div>
-            </article>
+              product={product}
+              onUpdateQuantity={updateQuantity}
+              onRemoveProduct={removeProduct}
+              onUpdateImage={updateProductImage}
+            />
           ))}
         </div>
       </section>

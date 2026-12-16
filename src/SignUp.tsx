@@ -21,6 +21,7 @@ import { registerUser } from "./services/authService"
 import { getRoleHomePath } from "@/auth/AuthContext"
 import { useAuth } from "@/auth/useAuth"
 import { prefetchForRole } from "@/queries/prefetch"
+import { compressImage } from "@/utils/image"
 import {
   buildRegisterFormData,
   registerSchema,
@@ -87,7 +88,11 @@ export default function SignUp() {
 
   const onSubmit = async (values: RegisterValues) => {
     setSubmitError("")
-    const formData = buildRegisterFormData(values)
+    const preparedValues: RegisterValues =
+      values.role === "vendor"
+        ? { ...values, logo: await compressImage(values.logo) }
+        : values
+    const formData = buildRegisterFormData(preparedValues)
 
     try {
       const result = await registerUser(formData)
@@ -481,6 +486,9 @@ export default function SignUp() {
                           <img
                             src={logoPreview}
                             alt="Logo preview"
+                            width={64}
+                            height={64}
+                            decoding="async"
                             className="h-16 w-16 object-contain rounded-lg"
                           />
                           <button

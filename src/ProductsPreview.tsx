@@ -1,5 +1,6 @@
 import { useState } from "react"
 import { useLocation, useNavigate } from "react-router-dom"
+import { optimizeImage } from "@/utils/image"
 
 interface PreviewProductState {
   id?: string | number
@@ -81,8 +82,12 @@ export default function ProductPreview() {
               )}
 
               <img
-                src={`${product.image}?w=600&q=80`}
+                src={optimizeImage(product.image, 600)}
                 alt={product.name}
+                width={384}
+                height={288}
+                decoding="async"
+                fetchPriority="high"
                 onLoad={() => setImgLoaded(true)}
                 className={`relative z-10 w-full max-w-sm h-72 object-cover rounded-2xl shadow-lg transition-opacity duration-500 ${
                   imgLoaded ? "opacity-100" : "opacity-0"

@@ -4,6 +4,7 @@ import { zodResolver } from "@hookform/resolvers/zod"
 import { useLocation, useNavigate } from "react-router-dom"
 import { getApiErrorMessage } from "./services/api"
 import { useUpdateProductMutation } from "@/queries/products"
+import { compressImage, optimizeImage } from "@/utils/image"
 import {
   editProductSchema,
   getCategoryId,
@@ -100,7 +101,8 @@ export default function EditProduct() {
       formData.append("Dimensions", values.size)
     }
     if (values.image) {
-      formData.append("Image", values.image)
+      const uploadImage = await compressImage(values.image)
+      formData.append("Image", uploadImage)
     }
 
     try {
@@ -150,8 +152,9 @@ export default function EditProduct() {
           <div className="grid md:grid-cols-2 gap-8">
             <div className="relative">
               <img
-                src={image}
+                src={optimizeImage(image, 800)}
                 alt={watchedName || "Product"}
+                decoding="async"
                 className="w-full h-100 md:h-125 object-cover rounded-xl shadow"
               />
               <label className="absolute bottom-4 right-4 bg-linear-to-r from-[#d97757] to-[#e38b73] text-white px-5 py-2 rounded-full shadow-md cursor-pointer hover:scale-105 transition text-sm font-medium">
