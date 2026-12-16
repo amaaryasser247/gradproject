@@ -1,36 +1,19 @@
+import { z } from "zod"
 import api from "./api"
+import {
+  deletedCatalogIdsSchema,
+  parseApiLenient,
+  proposalSchema,
+  storedCatalogsSchema,
+  type CatalogProduct,
+  type CatalogRecord,
+  type Proposal,
+} from "@/schemas/api"
+
+export type { CatalogProduct, CatalogRecord }
 
 export const TAX_RATE = 0.14
 export const SERVICE_FEE = 500
-
-// Temporary minimal catalog types — replaced by Zod-inferred types in Phase 2.
-export interface CatalogProduct {
-  id: string
-  name: string
-  category?: string
-  vendor?: string
-  sku?: string
-  material?: string
-  dimensions?: string
-  unit?: string
-  price: number
-  quantity: number
-  image?: string
-  matchScore?: number
-  matchedName?: string
-}
-
-export interface CatalogRecord {
-  id: string
-  name: string
-  projectId?: string
-  roomType?: string
-  style?: string
-  budget: number
-  createdAt: string
-  updatedAt?: string
-  products: CatalogProduct[]
-}
 
 export interface CatalogTotals {
   subtotal: number
@@ -57,9 +40,12 @@ export const catalogProducts: CatalogProduct[] = [
     sku: "SOF-001",
     material: "Fabric, Wood",
     dimensions: "220 x 90 x 85 cm",
+    unit: "unit",
     price: 18500,
     quantity: 1,
     image: "https://images.unsplash.com/photo-1519710164239-da123dc03ef4?w=900&q=80",
+    matchScore: 0,
+    matchedName: "",
   },
   {
     id: "coffee-marble",
@@ -69,9 +55,12 @@ export const catalogProducts: CatalogProduct[] = [
     sku: "TBL-045",
     material: "Marble, Metal",
     dimensions: "120 x 60 x 45 cm",
+    unit: "unit",
     price: 4200,
     quantity: 1,
     image: "https://images.unsplash.com/photo-1493809842364-78817add7ffb?w=900&q=80",
+    matchScore: 0,
+    matchedName: "",
   },
   {
     id: "arc-lamp",
@@ -81,9 +70,12 @@ export const catalogProducts: CatalogProduct[] = [
     sku: "LMP-022",
     material: "Metal, Fabric",
     dimensions: "180 x 40 cm",
+    unit: "unit",
     price: 2800,
     quantity: 1,
     image: "https://images.unsplash.com/photo-1524758631624-e2822e304c36?w=900&q=80",
+    matchScore: 0,
+    matchedName: "",
   },
   {
     id: "persian-rug",
@@ -93,9 +85,12 @@ export const catalogProducts: CatalogProduct[] = [
     sku: "RUG-018",
     material: "Wool",
     dimensions: "200 x 300 cm",
+    unit: "unit",
     price: 5500,
     quantity: 1,
     image: "https://images.unsplash.com/photo-1600166898405-da9535204843?w=900&q=80",
+    matchScore: 0,
+    matchedName: "",
   },
   {
     id: "oak-console",
@@ -105,9 +100,12 @@ export const catalogProducts: CatalogProduct[] = [
     sku: "STR-114",
     material: "Oak, Brass",
     dimensions: "180 x 42 x 55 cm",
+    unit: "unit",
     price: 7600,
     quantity: 1,
     image: "https://images.unsplash.com/photo-1598300042247-d088f8ab3a91?w=900&q=80",
+    matchScore: 0,
+    matchedName: "",
   },
 ]
 
@@ -219,8 +217,17 @@ export function deleteCatalog(catalogId: string): void {
 
 export function getStoredCatalogs(): CatalogRecord[] {
   try {
-    const parsed: unknown = JSON.parse(localStorage.getItem("casaMoodCatalogs") || "[]")
-    return Array.isArray(parsed) ? (parsed as CatalogRecord[]) : []
+    const raw = localStorage.getItem("casaMoodCatalogs")
+    if (!raw) return []
+    const parsed = storedCatalogsSchema.safeParse(JSON.parse(raw))
+    if (parsed.success) return parsed.data
+    if (import.meta.env.DEV) {
+      console.warn(
+        "[storage:casaMoodCatalogs] Invalid stored data:\n",
+        z.prettifyError(parsed.error)
+      )
+    }
+    return []
   } catch {
     return []
   }
@@ -228,15 +235,44 @@ export function getStoredCatalogs(): CatalogRecord[] {
 
 export function getDeletedCatalogIds(): string[] {
   try {
-    const parsed: unknown = JSON.parse(
-      localStorage.getItem("casaMoodDeletedCatalogs") || "[]"
-    )
-    return Array.isArray(parsed)
-      ? parsed.filter((item): item is string => typeof item === "string")
-      : []
+    const raw = localStorage.getItem("casaMoodDeletedCatalogs")
+    if (!raw) return []
+    const parsed = deletedCatalogIdsSchema.safeParse(JSON.parse(raw))
+    if (parsed.success) return parsed.data
+    if (import.meta.env.DEV) {
+      console.warn(
+        "[storage:casaMoodDeletedCatalogs] Invalid stored data:\n",
+        z.prettifyError(parsed.error)
+      )
+    }
+    return []
   } catch {
     return []
   }
+}
+
+export async function getProposalById(
+  proposalId: string,
+  signal?: AbortSignal
+): Promise<Proposal> {
+  const { data } = await api.get<unknown>(`/Proposals/${proposalId}`, { signal })
+  return parseApiLenient(
+    proposalSchema,
+    data,
+    {
+      name: "Interior Proposal",
+      roomType: "Living Room",
+      projectId: proposalId,
+      createdAt: new Date().toISOString(),
+      subtotal: 0,
+      tax: 0,
+      fees: SERVICE_FEE,
+      total: SERVICE_FEE,
+      budget: 0,
+      items: [],
+    },
+    "proposals.getById"
+  )
 }
 
 export async function sendCatalogEmail({

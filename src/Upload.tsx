@@ -1,87 +1,81 @@
 import { useState, type ChangeEvent } from "react"
+import { useForm, useWatch } from "react-hook-form"
+import { zodResolver } from "@hookform/resolvers/zod"
 import { useNavigate } from "react-router-dom"
-import api from "./services/api"
-
-interface CreateProjectResponse {
-  id?: string
-  projectId?: string
-}
+import { createProject } from "./services/projectservice"
+import {
+  createProjectSchema,
+  ROOM_TYPES,
+  type CreateProjectInput,
+  type CreateProjectValues,
+} from "@/schemas/project.schema"
 
 export default function Upload() {
   const navigate = useNavigate()
+  const [submitError, setSubmitError] = useState("")
 
-  const [file, setFile] = useState<File | null>(null)
-  const [projectName, setProjectName] = useState("")
-  const [room, setRoom] = useState("Living Room")
-  const [budget, setBudget] = useState<number | string>(45000)
-  const [message, setMessage] = useState("")
-  const [loading, setLoading] = useState(false)
+  const {
+    register,
+    handleSubmit,
+    setValue,
+    control,
+    formState: { errors, isSubmitting },
+  } = useForm<CreateProjectInput, unknown, CreateProjectValues>({
+    resolver: zodResolver(createProjectSchema),
+    defaultValues: {
+      name: "",
+      roomType: "Living Room",
+      budget: 45000,
+    },
+  })
 
-  const rooms = ["Living Room","Bedroom","Office","Kitchen"]
+  const selectedFile = useWatch({ control, name: "image" })
+  const selectedRoom = useWatch({ control, name: "roomType" })
+  const budgetValue = useWatch({ control, name: "budget" })
 
-  function handleFile(e: ChangeEvent<HTMLInputElement>){
+  function handleFile(e: ChangeEvent<HTMLInputElement>) {
     const selected = e.target.files?.[0]
-    if(selected){
-      setFile(selected)
+    if (selected) {
+      setValue("image", selected, { shouldValidate: true })
     }
   }
 
-  function handleCreateProject(){
-    handleAnalyze();
-  }
-
-  // --- التعديل الجوهري هنا لربط الـ API ---
-  async function handleAnalyze(){
-    if (!file) {
-      setMessage("Please upload an image first.");
-      return;
-    }
-
-    setLoading(true);
-    
-    // تجهيز البيانات كـ FormData لإرسال الملف
-    const formData = new FormData();
-    formData.append("Name", projectName.trim() || "Untitled Project");
-    formData.append("RoomType", room);
-    formData.append("Budget", String(budget));
-    formData.append("Image", file);
-
+  async function onSubmit(values: CreateProjectValues) {
+    setSubmitError("")
     try {
-      const response = await api.post<CreateProjectResponse>('/Projects', formData, {
-        headers: {
-          'Content-Type': 'multipart/form-data'
-        }
-      });
-
-      const result = response.data;
-      
-      // التوجه لصفحة المشروع باستخدام الـ ID اللي راجع من السيرفر فعلياً
-      navigate(`/dashboard/project/${result.id || result.projectId}`);
+      const { data } = await createProject({
+        name: values.name,
+        roomType: values.roomType,
+        budget: values.budget,
+        image: values.image,
+      })
+      navigate(`/dashboard/project/${data.id}`)
     } catch {
-      setMessage("Error during AI analysis. Please try again.");
-    } finally {
-      setLoading(false);
+      setSubmitError("Error during AI analysis. Please try again.")
     }
   }
-  // ------------------------------------------
 
   return (
     <div className="min-h-screen flex bg-background">
-      
-      <div className="max-w-6xl mx-auto space-y-10">
-
+      <form
+        onSubmit={handleSubmit(onSubmit)}
+        noValidate
+        className="max-w-6xl mx-auto space-y-10 w-full"
+      >
         <div className="bg-card rounded-2xl p-10 shadow">
-
-          <h2 className="text-xl font-semibold mb-2">
-            Design Image
-          </h2>
+          <h2 className="text-xl font-semibold mb-2">Design Image</h2>
 
           <p className="text-muted-foreground mb-6">
             Upload a high-quality 2D design image (PNG, JPG)
           </p>
 
-          <label className="border border-dashed border-[#d97757]/30 rounded-2xl p-16 flex flex-col items-center justify-center cursor-pointer bg-[#fffaf7] hover:bg-[#fff7f4] transition">
-
+          <label
+            className={`border border-dashed rounded-2xl p-16 flex flex-col items-center justify-center cursor-pointer bg-[#fffaf7] hover:bg-[#fff7f4] transition ${
+              errors.image
+                ? "border-red-400 ring-1 ring-red-400"
+                : "border-[#d97757]/30"
+            }`}
+          >
             <div className="mb-4">
               <svg
                 xmlns="http://www.w3.org/2000/svg"
@@ -91,12 +85,17 @@ export default function Upload() {
                 stroke="currentColor"
                 strokeWidth="2"
               >
-                <path strokeLinecap="round" strokeLinejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1M12 3v12m0 0l4-4m-4 4l-4-4"/>
+                <path
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1M12 3v12m0 0l4-4m-4 4l-4-4"
+                />
               </svg>
             </div>
 
             <p className="text-foreground">
-              Drop your design here, or <span className="text-accent">browse</span>
+              Drop your design here, or{" "}
+              <span className="text-accent">browse</span>
             </p>
 
             <p className="text-sm text-gray-400 mt-2">
@@ -107,26 +106,27 @@ export default function Upload() {
               type="file"
               accept="image/png, image/jpeg"
               className="hidden"
+              aria-invalid={!!errors.image}
+              aria-describedby={errors.image ? "upload-image-error" : undefined}
               onChange={handleFile}
             />
-
           </label>
 
-          {file && (
-            <p className="mt-4 text-green-600">
-              Uploaded: {file.name}
+          {selectedFile instanceof File && (
+            <p className="mt-4 text-green-600">Uploaded: {selectedFile.name}</p>
+          )}
+          {errors.image && (
+            <p id="upload-image-error" className="mt-3 text-xs text-red-500">
+              {errors.image.message}
             </p>
           )}
-
         </div>
 
         <div className="bg-card rounded-2xl p-10 shadow space-y-8">
-
           <input
             type="text"
             placeholder="Project Name"
-            value={projectName}
-            onChange={(e)=>setProjectName(e.target.value)}
+            {...register("name")}
             className="text-2xl font-semibold w-full outline-none border-b border-gray-300 focus:border-[#d97757] pb-2"
           />
 
@@ -134,14 +134,17 @@ export default function Upload() {
             <p className="text-foreground mb-4">Room Type</p>
 
             <div className="flex gap-4 flex-wrap">
-              {rooms.map((r)=>(
+              {ROOM_TYPES.map((r) => (
                 <button
                   key={r}
-                  onClick={()=>setRoom(r)}
-                  className={`px-10 py-4 rounded-full border transition
-                  ${room===r
-                    ? "border-[#d97757] text-accent bg-[#fff7f4]"
-                    : "border-gray-300 text-foreground"
+                  type="button"
+                  onClick={() =>
+                    setValue("roomType", r, { shouldValidate: true })
+                  }
+                  className={`px-10 py-4 rounded-full border transition ${
+                    selectedRoom === r
+                      ? "border-[#d97757] text-accent bg-[#fff7f4]"
+                      : "border-gray-300 text-foreground"
                   }`}
                 >
                   {r}
@@ -152,59 +155,71 @@ export default function Upload() {
 
           <div className="grid gap-4 lg:grid-cols-[1fr_220px] lg:items-end">
             <label>
-              <span className="block text-foreground mb-3">Available Budget</span>
-              <div className="flex items-center gap-3 rounded-2xl border bg-[#fffaf7] px-5 py-4">
+              <span className="block text-foreground mb-3">
+                Available Budget
+              </span>
+              <div
+                className={`flex items-center gap-3 rounded-2xl border bg-[#fffaf7] px-5 py-4 ${
+                  errors.budget ? "border-red-400 ring-1 ring-red-400" : ""
+                }`}
+              >
                 <span className="font-semibold text-accent">EGP</span>
                 <input
                   type="number"
                   min="0"
-                  value={budget}
-                  onChange={(e)=>setBudget(e.target.value)}
                   placeholder="Enter your budget"
+                  aria-invalid={!!errors.budget}
+                  aria-describedby={
+                    errors.budget ? "upload-budget-error" : undefined
+                  }
+                  {...register("budget")}
                   className="w-full bg-transparent text-lg font-semibold text-[#2f2f2f] outline-none"
                 />
               </div>
+              {errors.budget && (
+                <p id="upload-budget-error" className="text-red-500 text-xs mt-1">
+                  {errors.budget.message}
+                </p>
+              )}
             </label>
 
             <div className="rounded-2xl bg-muted px-5 py-4">
               <p className="text-xs text-muted-foreground">Current Budget</p>
               <p className="text-xl font-bold text-accent">
-                {(Number(budget) || 0).toLocaleString()} EGP
+                {(Number(budgetValue) || 0).toLocaleString()} EGP
               </p>
             </div>
           </div>
 
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-            {message && (
+            {submitError && (
               <p className="rounded-2xl bg-red-50 px-4 py-3 text-sm font-semibold text-red-700">
-                {message}
+                {submitError}
               </p>
             )}
 
             <button
-              onClick={handleCreateProject}
-              className="w-full rounded-full bg-accent px-6 py-3 font-semibold text-white shadow-sm transition hover:opacity-90 sm:ml-auto sm:w-fit"
+              type="submit"
+              disabled={isSubmitting}
+              className="w-full rounded-full bg-accent px-6 py-3 font-semibold text-white shadow-sm transition hover:opacity-90 sm:ml-auto sm:w-fit disabled:opacity-60"
             >
               Create Project
             </button>
           </div>
-
         </div>
 
         <div className="mt-12">
-
           <button
-            onClick={handleAnalyze}
-            disabled={loading}
+            type="submit"
+            disabled={isSubmitting}
             className={`w-full py-5 rounded-full text-white text-lg font-semibold shadow-lg
             bg-linear-to-r from-[#d97757] to-[#5e6b5f] hover:opacity-90 transition flex items-center justify-center gap-3
-            ${loading ? "opacity-70 cursor-not-allowed" : ""}`}
+            ${isSubmitting ? "opacity-70 cursor-not-allowed" : ""}`}
           >
-            {loading ? "Analyzing Image..." : "Analyze with AI"}
+            {isSubmitting ? "Analyzing Image..." : "Analyze with AI"}
           </button>
 
           <div className="grid md:grid-cols-3 gap-6 mt-10">
-
             <div className="bg-card rounded-2xl p-6 shadow flex gap-4 items-start">
               <div className="w-12 h-12 rounded-full bg-[#f3e4df] flex items-center justify-center text-accent text-xl">
                 ✦
@@ -253,13 +268,9 @@ export default function Upload() {
                 </p>
               </div>
             </div>
-
           </div>
-
         </div>
-
-      </div>
-
+      </form>
     </div>
   )
 }

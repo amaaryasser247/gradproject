@@ -2,24 +2,12 @@ import { useEffect, useState } from "react"
 import { Link, useNavigate } from "react-router-dom"
 import { getAllProducts } from "./services/productService"
 import { getCategories } from "./services/categoryService"
+import type { Product } from "@/schemas/api"
 
 const BADGE_STYLES: Record<string, string> = {
   Popular: "bg-accent text-white",
   "Best Seller": "bg-[#5e6b5f] text-white",
   New: "bg-accent/20 text-accent",
-}
-
-interface StoreProduct {
-  id: string | number
-  name: string
-  category: string
-  price: number
-  rating: number
-  votes: number
-  badge: string | null
-  image: string
-  size?: string
-  stock?: number
 }
 
 interface StarRatingProps {
@@ -43,40 +31,42 @@ function StarRating({ rating }: StarRatingProps) {
 }
 
 interface ProductCardProps {
-  product: StoreProduct
+  product: Product
 }
 
 function ProductCard({ product }: ProductCardProps) {
   const navigate = useNavigate()
   return (
     <div className="bg-card rounded-2xl overflow-hidden shadow-md hover:-translate-y-2 hover:shadow-xl transition-all duration-300 group">
-      
       <div
-  className="relative overflow-hidden h-52 cursor-pointer"
- onClick={() => navigate("/vendor/product-preview", { state: product })}
->
+        className="relative overflow-hidden h-52 cursor-pointer"
+        onClick={() => navigate("/vendor/product-preview", { state: product })}
+      >
         <img
-          src={product.image}
+          src={product.storeImage}
           alt={product.name}
           className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
         />
         {product.badge && (
           <span
-            className={`absolute top-3 left-3 text-xs font-semibold px-3 py-1 rounded-full ${BADGE_STYLES[product.badge] ?? ""}`}
+            className={`absolute top-3 left-3 text-xs font-semibold px-3 py-1 rounded-full ${
+              BADGE_STYLES[product.badge] ?? ""
+            }`}
           >
             {product.badge}
           </span>
         )}
-        
+
         <span className="absolute top-3 right-3 bg-card/80 backdrop-blur-sm text-foreground text-xs font-medium px-3 py-1 rounded-full">
           {product.category}
         </span>
       </div>
 
-      
       <div className="p-5">
         <div className="flex items-start justify-between gap-2">
-          <h3 className="font-semibold text-foreground leading-snug">{product.name}</h3>
+          <h3 className="font-semibold text-foreground leading-snug">
+            {product.name}
+          </h3>
           <span className="shrink-0 bg-muted text-accent font-bold text-sm px-3 py-1 rounded-lg">
             {product.price.toLocaleString()} EGP
           </span>
@@ -84,12 +74,12 @@ function ProductCard({ product }: ProductCardProps) {
 
         <div className="mt-3 flex items-center justify-between">
           <StarRating rating={product.rating} />
-          <span className="text-xs text-muted-foreground">({product.votes} votes)</span>
+          <span className="text-xs text-muted-foreground">
+            ({product.votes} votes)
+          </span>
         </div>
 
-        <button
-          className="mt-4 w-full py-2.5 rounded-xl text-sm font-semibold border-2 border-[#d97757] text-accent hover:bg-accent hover:text-white transition-all duration-200"
-        >
+        <button className="mt-4 w-full py-2.5 rounded-xl text-sm font-semibold border-2 border-[#d97757] text-accent hover:bg-accent hover:text-white transition-all duration-200">
           Add to Cart
         </button>
       </div>
@@ -101,27 +91,20 @@ export default function Store() {
   const [activeCategory, setActiveCategory] = useState("All")
   const [search, setSearch] = useState("")
   const [sortBy, setSortBy] = useState("default")
-  const [products, setProducts] = useState<StoreProduct[]>([])
+  const [products, setProducts] = useState<Product[]>([])
   const [categories, setCategories] = useState<string[]>(["All"])
 
   useEffect(() => {
     async function loadData() {
       try {
-        const [productsData, categoriesData] = await Promise.all([
+        const [productsData, categoriesRes] = await Promise.all([
           getAllProducts(),
-          getCategories()
+          getCategories(),
         ])
-        setProducts(unwrapProducts(productsData).map(mapProduct))
-        
-        const apiCategories = unwrapProducts(categoriesData.data)
-        if (apiCategories.length > 0) {
-           const categoryNames = apiCategories
-             .map((c) => {
-               const name = c.name ?? c.categoryName
-               return typeof name === "string" ? name : ""
-             })
-             .filter(Boolean)
-           setCategories(["All", ...categoryNames])
+        setProducts(productsData)
+
+        if (categoriesRes.data.length > 0) {
+          setCategories(["All", ...categoriesRes.data.map((c) => c.name)])
         }
       } catch (error: unknown) {
         console.error("Failed to load store data:", error)
@@ -132,9 +115,10 @@ export default function Store() {
   }, [])
 
   const filtered = products
-    .filter((p) =>
-      (activeCategory === "All" || p.category === activeCategory) &&
-      p.name.toLowerCase().includes(search.toLowerCase())
+    .filter(
+      (p) =>
+        (activeCategory === "All" || p.category === activeCategory) &&
+        p.name.toLowerCase().includes(search.toLowerCase())
     )
     .sort((a, b) => {
       if (sortBy === "price-asc") return a.price - b.price
@@ -145,8 +129,6 @@ export default function Store() {
 
   return (
     <div className="bg-background min-h-screen font-sans text-foreground">
-
-      
       <nav className="sticky top-0 z-50 bg-card shadow-sm">
         <div className="max-w-7xl mx-auto px-6 py-4 flex items-center justify-between">
           <Link to="/" className="flex items-center gap-3">
@@ -157,15 +139,40 @@ export default function Store() {
           </Link>
 
           <ul className="hidden md:flex items-center gap-10 text-muted-foreground font-medium">
-            <li><Link to="/#features" className="hover:text-black transition">Features</Link></li>
-            <li><Link to="/#how" className="hover:text-black transition">How It Works</Link></li>
-            <li><Link to="/vendor/store" className="text-accent font-semibold">Store</Link></li>
-            <li><Link to="/#vendors" className="hover:text-black transition">Vendors</Link></li>
-            <li><Link to="/#testimonials" className="hover:text-black transition">Testimonials</Link></li>
+            <li>
+              <Link to="/#features" className="hover:text-black transition">
+                Features
+              </Link>
+            </li>
+            <li>
+              <Link to="/#how" className="hover:text-black transition">
+                How It Works
+              </Link>
+            </li>
+            <li>
+              <Link to="/vendor/store" className="text-accent font-semibold">
+                Store
+              </Link>
+            </li>
+            <li>
+              <Link to="/#vendors" className="hover:text-black transition">
+                Vendors
+              </Link>
+            </li>
+            <li>
+              <Link to="/#testimonials" className="hover:text-black transition">
+                Testimonials
+              </Link>
+            </li>
           </ul>
 
           <div className="flex items-center gap-6">
-            <Link to="/login" className="text-foreground font-medium hover:text-black transition">Login</Link>
+            <Link
+              to="/login"
+              className="text-foreground font-medium hover:text-black transition"
+            >
+              Login
+            </Link>
             <Link
               to="/signup"
               className="bg-accent text-white px-6 py-2 rounded-full shadow-md hover:opacity-90 transition"
@@ -176,7 +183,6 @@ export default function Store() {
         </div>
       </nav>
 
-      
       <div
         className="py-16 text-center"
         style={{ background: "linear-gradient(135deg,#c76f56,#5e6b5f)" }}
@@ -192,19 +198,22 @@ export default function Store() {
         </p>
       </div>
 
-      
       <div className="max-w-7xl mx-auto px-6 py-10">
-
-        
         <div className="flex flex-col sm:flex-row gap-4 mb-8">
           <div className="relative flex-1">
             <svg
               xmlns="http://www.w3.org/2000/svg"
               className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400"
-              fill="none" viewBox="0 0 24 24" stroke="currentColor"
+              fill="none"
+              viewBox="0 0 24 24"
+              stroke="currentColor"
             >
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2}
-                d="M21 21l-4.35-4.35M17 11A6 6 0 1 1 5 11a6 6 0 0 1 12 0z" />
+              <path
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                strokeWidth={2}
+                d="M21 21l-4.35-4.35M17 11A6 6 0 1 1 5 11a6 6 0 0 1 12 0z"
+              />
             </svg>
             <input
               type="text"
@@ -227,7 +236,6 @@ export default function Store() {
           </select>
         </div>
 
-        
         <div className="flex flex-wrap gap-3 mb-10">
           {categories.map((cat) => (
             <button
@@ -244,14 +252,14 @@ export default function Store() {
           ))}
         </div>
 
-        
         <p className="text-sm text-muted-foreground mb-6">
-          Showing <span className="font-semibold text-foreground">{filtered.length}</span> products
+          Showing{" "}
+          <span className="font-semibold text-foreground">{filtered.length}</span>{" "}
+          products
         </p>
 
-        
         {filtered.length > 0 ? (
-         <div className="grid sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-6">
+          <div className="grid sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-6">
             {filtered.map((product) => (
               <ProductCard key={product.id} product={product} />
             ))}
@@ -265,69 +273,9 @@ export default function Store() {
         )}
       </div>
 
-      
-<div className="mt-20 py-8 text-center text-accent text-sm border-t border-[#e7cfc5] bg-muted">
+      <div className="mt-20 py-8 text-center text-accent text-sm border-t border-[#e7cfc5] bg-muted">
         © 2026 CASA MOOD. All rights reserved.
       </div>
     </div>
   )
-}
-
-type RawRecord = Record<string, unknown>
-
-function unwrapProducts(data: unknown): RawRecord[] {
-  if (Array.isArray(data)) return data as RawRecord[]
-  if (data && typeof data === "object") {
-    const obj = data as RawRecord
-    if (Array.isArray(obj.data)) return obj.data as RawRecord[]
-    if (Array.isArray(obj.items)) return obj.items as RawRecord[]
-    if (Array.isArray(obj.products)) return obj.products as RawRecord[]
-  }
-  return []
-}
-
-function mapProduct(product: RawRecord): StoreProduct {
-  const price = Number(
-    product.price ??
-      product.salePrice ??
-      product.SalePrice ??
-      product.priceEgp ??
-      product.unitPrice ??
-      0
-  )
-
-  const catObj = product.category as RawRecord | string | undefined
-  const upperCatObj = product.Category as RawRecord | undefined
-  const categoryName =
-    (typeof catObj === "object" && catObj !== null ? catObj.name : undefined) ??
-    upperCatObj?.Name ??
-    product.categoryName ??
-    product.CategoryName ??
-    (typeof catObj === "string" ? catObj : undefined) ??
-    "Furniture"
-
-  const rawId = product.id ?? product.Id ?? product.productId ?? product.ProductId
-  const id: string | number =
-    typeof rawId === "string" || typeof rawId === "number" ? rawId : ""
-
-  const rawBadge = product.badge ?? product.Badge
-  const badge = typeof rawBadge === "string" ? rawBadge : null
-
-  return {
-    id,
-    name: String(product.name ?? product.Name ?? product.productName ?? "Untitled Product"),
-    category: String(categoryName),
-    price,
-    rating: Number(product.rating ?? product.Rating ?? 0),
-    votes: Number(product.votes ?? product.Votes ?? product.reviewCount ?? 0),
-    badge,
-    image: String(
-      product.image ??
-        product.Image ??
-        product.imageUrl ??
-        product.ImageUrl ??
-        product.photoUrl ??
-        "https://images.unsplash.com/photo-1555041469-a586c61ea9bc?w=600&q=80"
-    ),
-  }
 }

@@ -1,4 +1,10 @@
 import api from "./api"
+import {
+  parseApiLenient,
+  profileSchema,
+  updateProfileRequestSchema,
+  type Profile,
+} from "@/schemas/api"
 
 export interface UpdateProfilePayload {
   vendorName?: string
@@ -8,34 +14,42 @@ export interface UpdateProfilePayload {
   logoImageUrl?: string
 }
 
-export interface ProfileData {
-  vendorName?: string
-  location?: string
-  phoneNumber?: string
-  phone?: string
-  bio?: string
-  email?: string
-  logoImageUrl?: string
+const EMPTY_PROFILE: Profile = {
+  vendorName: "",
+  location: "",
+  phoneNumber: "",
+  bio: "",
+  email: "",
+  logoImageUrl: "",
 }
 
 // GET /api/Profile
-export async function getProfile(): Promise<{ success: true; data: ProfileData }> {
-  const { data } = await api.get<ProfileData>("/Profile")
-  return { success: true, data }
+export async function getProfile(
+  signal?: AbortSignal
+): Promise<{ success: true; data: Profile }> {
+  const { data } = await api.get<unknown>("/Profile", { signal })
+  const parsed = parseApiLenient(profileSchema, data, EMPTY_PROFILE, "profile.get")
+  return { success: true, data: parsed }
 }
 
 // PUT /api/Profile
 export async function updateProfile(
   profileData: UpdateProfilePayload
-): Promise<{ success: true; data: unknown }> {
-  const payload = {
-    vendorName: profileData.vendorName || "",
-    location: profileData.location || "",
-    phoneNumber: profileData.phoneNumber || "",
-    bio: profileData.bio || "",
-    logoImageUrl: profileData.logoImageUrl || "",
-  }
+): Promise<{ success: true; data: Profile }> {
+  const payload = updateProfileRequestSchema.parse({
+    vendorName: profileData.vendorName ?? "",
+    location: profileData.location ?? "",
+    phoneNumber: profileData.phoneNumber ?? "",
+    bio: profileData.bio ?? "",
+    logoImageUrl: profileData.logoImageUrl ?? "",
+  })
 
   const { data } = await api.put<unknown>("/Profile", payload)
-  return { success: true, data }
+  const parsed = parseApiLenient(
+    profileSchema,
+    data,
+    { ...EMPTY_PROFILE, ...payload },
+    "profile.update"
+  )
+  return { success: true, data: parsed }
 }

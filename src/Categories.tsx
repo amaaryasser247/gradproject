@@ -1,4 +1,6 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState } from "react"
+import { useForm } from "react-hook-form"
+import { zodResolver } from "@hookform/resolvers/zod"
 import {
   Sofa,
   Armchair,
@@ -13,29 +15,17 @@ import {
   Image as ImageIcon,
   Wind,
   type LucideIcon,
-} from "lucide-react";
-import { getApiErrorMessage } from "./services/api";
-import { createCategory, getCategories } from "./services/categoryService";
+} from "lucide-react"
+import { getApiErrorMessage } from "./services/api"
+import { createCategory, getCategories } from "./services/categoryService"
+import type { Category } from "@/schemas/api"
+import {
+  categoryModalSchema,
+  type CategoryModalInput,
+  type CategoryModalValues,
+} from "@/schemas/forms.schema"
 
-interface CategoryItem {
-  id: string | number;
-  name: string;
-  products: number;
-  growth: number;
-}
-
-interface RawCategory {
-  id?: string | number;
-  categoryId?: string | number;
-  name?: string;
-  categoryName?: string;
-  productsCount?: number;
-  productCount?: number;
-  products?: number;
-  growth?: number;
-}
-
-const fallbackCategories: CategoryItem[] = [
+const fallbackCategories: Category[] = [
   { id: 1, name: "Sofas", products: 245, growth: 12 },
   { id: 2, name: "Chairs", products: 312, growth: 8 },
   { id: 3, name: "Tables", products: 189, growth: 15 },
@@ -44,113 +34,113 @@ const fallbackCategories: CategoryItem[] = [
   { id: 6, name: "Decor", products: 179, growth: 7 },
   { id: 7, name: "Storage", products: 124, growth: 10 },
   { id: 8, name: "Outdoor", products: 98, growth: 22 },
-];
+]
 
 const iconMap: Record<string, LucideIcon> = {
-  "Sofas": Sofa,
-  "Chairs": Armchair,
-  "Tables": Table,
-  "Beds": BedDouble,
-  "Lighting": Lamp,
-  "Decor": Sparkles,
-  "Storage": Boxes,
-  "Outdoor": TreePalm,
-  "Mirrors": ImageIcon,
-  "Curtains": Wind,
-};
+  Sofas: Sofa,
+  Chairs: Armchair,
+  Tables: Table,
+  Beds: BedDouble,
+  Lighting: Lamp,
+  Decor: Sparkles,
+  Storage: Boxes,
+  Outdoor: TreePalm,
+  Mirrors: ImageIcon,
+  Curtains: Wind,
+}
 
 function getIconForCategory(name: string): LucideIcon {
-  const normalizedName = (name || "").trim().toLowerCase();
+  const normalizedName = (name || "").trim().toLowerCase()
   for (const [key, Icon] of Object.entries(iconMap)) {
     if (key.toLowerCase() === normalizedName) {
-      return Icon;
+      return Icon
     }
   }
-  return Package; // Default icon
+  return Package
 }
 
-function unwrapList(data: unknown): RawCategory[] {
-  if (Array.isArray(data)) return data as RawCategory[];
-  if (data && typeof data === "object") {
-    const obj = data as Record<string, unknown>;
-    if (Array.isArray(obj.data)) return obj.data as RawCategory[];
-    if (Array.isArray(obj.items)) return obj.items as RawCategory[];
-    if (Array.isArray(obj.categories)) return obj.categories as RawCategory[];
-  }
-  return [];
-}
-
-function normalizeCategory(category: RawCategory): CategoryItem {
+function createLocalCategory(name: string): Category {
   return {
-    id: category.id ?? category.categoryId ?? Date.now(),
-    name: category.name ?? category.categoryName ?? "Untitled Category",
-    products: category.productsCount ?? category.productCount ?? category.products ?? 0,
-    growth: category.growth ?? 0,
-  };
+    id: Date.now(),
+    name,
+    products: 0,
+    growth: 0,
+  }
 }
 
 export default function Categories() {
-  const [hovered, setHovered] = useState<string | number | null>(null);
-  const [showModal, setShowModal] = useState(false);
-  const [newCategory, setNewCategory] = useState("");
-  const [catList, setCatList] = useState<CategoryItem[]>(fallbackCategories);
-  const [error, setError] = useState("");
+  const [hovered, setHovered] = useState<string | number | null>(null)
+  const [showModal, setShowModal] = useState(false)
+  const [catList, setCatList] = useState<Category[]>(fallbackCategories)
+  const [error, setError] = useState("")
+
+  const {
+    register,
+    handleSubmit,
+    reset,
+    setError: setFormError,
+    formState: { errors, isSubmitting },
+  } = useForm<CategoryModalInput, unknown, CategoryModalValues>({
+    resolver: zodResolver(categoryModalSchema),
+    defaultValues: { name: "" },
+  })
 
   useEffect(() => {
     async function loadCategories() {
       try {
-        const res = await getCategories();
-        const apiCategories = unwrapList(res.data).map(normalizeCategory);
-
-        if (apiCategories.length > 0) {
-          setCatList(apiCategories);
+        const res = await getCategories()
+        if (res.data.length > 0) {
+          setCatList(res.data)
         }
-      } catch (error: unknown) {
-        setError(getApiErrorMessage(error, "Showing sample categories because categories could not be loaded."));
+      } catch (err: unknown) {
+        setError(
+          getApiErrorMessage(
+            err,
+            "Showing sample categories because categories could not be loaded."
+          )
+        )
       }
     }
 
-    loadCategories();
-  }, []);
+    loadCategories()
+  }, [])
 
-  const handleAdd = async () => {
-    if (!newCategory.trim()) return;
+  const onAddCategory = async (values: CategoryModalValues) => {
+    const trimmed = values.name.trim()
+    const isDuplicate = catList.some(
+      (c) => c.name.trim().toLowerCase() === trimmed.toLowerCase()
+    )
+    if (isDuplicate) {
+      setFormError("name", { message: "This category already exists." })
+      return
+    }
 
-    const isPredefined = fallbackCategories.some(c => c.name.toLowerCase() === newCategory.trim().toLowerCase());
+    const existingDefault = fallbackCategories.find(
+      (c) => c.name.toLowerCase() === trimmed.toLowerCase()
+    )
 
-    // Only call the API if it's a completely new category not in the defaults
-    if (!isPredefined) {
+    if (!existingDefault) {
       try {
-        await createCategory(newCategory.trim());
+        await createCategory(trimmed)
       } catch {
-        // Silent catch to prevent console clutter
+        // Silent catch to preserve existing behavior
       }
     }
 
-    // Always add to UI
-    const existingDefault = fallbackCategories.find(c => c.name.toLowerCase() === newCategory.trim().toLowerCase());
-    const category = existingDefault || normalizeCategory({ name: newCategory.trim() });
-    
-    setCatList((prev) => [...prev, category]);
-    setNewCategory("");
-    setShowModal(false);
-  };
+    const category: Category = existingDefault ?? createLocalCategory(trimmed)
+
+    setCatList((prev) => [...prev, category])
+    reset()
+    setShowModal(false)
+  }
 
   const handleDelete = (id: string | number) => {
-    // There is no DELETE endpoint in the API, so we just remove it from the UI for now.
-    setCatList((prev) => prev.filter((cat) => cat.id !== id));
-  };
+    setCatList((prev) => prev.filter((cat) => cat.id !== id))
+  }
 
   return (
     <div className="flex">
-
-      
-      
-
-      
-      <div className=" w-full min-h-screen bg-background py-10 px-10">
-
-        
+      <div className="w-full min-h-screen bg-background py-10 px-10">
         <div className="mb-8">
           <h1 className="text-2xl font-bold text-foreground">
             Product Categories
@@ -158,12 +148,9 @@ export default function Categories() {
           <p className="text-sm text-muted-foreground mt-1">
             Organize and manage your product categories
           </p>
-          {error && (
-            <p className="text-sm text-red-500 mt-3">{error}</p>
-          )}
+          {error && <p className="text-sm text-red-500 mt-3">{error}</p>}
         </div>
 
-        
         <div className="bg-card rounded-2xl px-8 py-7 flex justify-between items-center border shadow-sm mb-10">
           <div>
             <h2 className="font-bold mb-1">Category Management</h2>
@@ -174,8 +161,8 @@ export default function Categories() {
 
           <button
             onClick={() => {
-              setNewCategory("");
-              setShowModal(true);
+              reset({ name: "" })
+              setShowModal(true)
             }}
             className="bg-accent text-white px-6 py-3 rounded-lg hover:bg-[#a15f3e] transition"
           >
@@ -183,10 +170,9 @@ export default function Categories() {
           </button>
         </div>
 
-        
         <div className="grid grid-cols-3 gap-6 mb-10">
           {catList.map((cat, index) => {
-            const Icon = getIconForCategory(cat.name);
+            const Icon = getIconForCategory(cat.name)
 
             return (
               <div
@@ -194,22 +180,16 @@ export default function Categories() {
                 onMouseEnter={() => setHovered(cat.id)}
                 onMouseLeave={() => setHovered(null)}
                 className={`bg-card rounded-2xl p-6 border border-[#C1714A1A] transition ${
-                  hovered === cat.id
-                    ? "shadow-xl -translate-y-1"
-                    : "shadow-sm"
-                }
-                
-                ${index >= 6 ? "col-span-1 md:col-span-1 lg:col-span-1" : ""}
-                `}
+                  hovered === cat.id ? "shadow-xl -translate-y-1" : "shadow-sm"
+                } ${index >= 6 ? "col-span-1 md:col-span-1 lg:col-span-1" : ""}`}
               >
-                
                 <div className="flex items-start justify-between mb-4">
                   <div className="w-12 h-12 flex items-center justify-center rounded-xl bg-[#F3E8E2]">
-                    {Icon && <Icon className="text-accent" size={22} />}
+                    <Icon className="text-accent" size={22} />
                   </div>
-                  
+
                   {hovered === cat.id && (
-                    <button 
+                    <button
                       onClick={() => handleDelete(cat.id)}
                       className="p-2 text-gray-400 hover:text-red-500 hover:bg-red-50 rounded-lg transition"
                       title="Delete Category"
@@ -219,7 +199,6 @@ export default function Categories() {
                   )}
                 </div>
 
-                
                 <h3 className="font-bold text-lg mb-2">{cat.name}</h3>
 
                 <p className="text-sm text-muted-foreground">
@@ -227,54 +206,69 @@ export default function Categories() {
                 </p>
 
                 {cat.growth > 0 && (
-                  <p className="text-green-500 text-sm mt-1">
-                    +{cat.growth}%
-                  </p>
+                  <p className="text-green-500 text-sm mt-1">+{cat.growth}%</p>
                 )}
               </div>
-            );
+            )
           })}
         </div>
       </div>
 
-      
       {showModal && (
         <div
           className="fixed inset-0 bg-black/40 flex items-center justify-center z-50"
           onClick={() => setShowModal(false)}
         >
-          <div
+          <form
+            onSubmit={handleSubmit(onAddCategory)}
+            noValidate
             className="bg-card p-8 rounded-2xl w-[400px]"
             onClick={(e) => e.stopPropagation()}
           >
             <h2 className="text-xl font-bold mb-4">Add New Category</h2>
-            
-            <label className="block text-sm font-medium mb-2">Category Name</label>
+
+            <label
+              htmlFor="category-name-input"
+              className="block text-sm font-medium mb-2"
+            >
+              Category Name
+            </label>
             <input
-              value={newCategory}
-              onChange={(e) => setNewCategory(e.target.value)}
+              id="category-name-input"
               placeholder="e.g. Chairs, Lighting..."
-              className="border border-gray-300 p-3 mb-6 w-full rounded-lg outline-none focus:border-[#C1714A]"
+              aria-invalid={!!errors.name}
+              aria-describedby={errors.name ? "category-name-error" : undefined}
+              {...register("name")}
+              className={`border p-3 w-full rounded-lg outline-none focus:border-[#C1714A] ${
+                errors.name ? "border-red-400 ring-1 ring-red-400" : "border-gray-300"
+              }`}
               autoFocus
             />
+            {errors.name && (
+              <p id="category-name-error" className="text-red-500 text-xs mt-1.5">
+                {errors.name.message}
+              </p>
+            )}
 
-            <div className="flex gap-3 justify-end">
+            <div className="flex gap-3 justify-end mt-6">
               <button
+                type="button"
                 onClick={() => setShowModal(false)}
                 className="bg-gray-100 text-muted-foreground px-4 py-2 rounded-lg hover:bg-gray-200 transition"
               >
                 Cancel
               </button>
               <button
-                onClick={handleAdd}
-                className="bg-accent text-white px-6 py-2 rounded-lg hover:bg-[#a15f3e] transition"
+                type="submit"
+                disabled={isSubmitting}
+                className="bg-accent text-white px-6 py-2 rounded-lg hover:bg-[#a15f3e] transition disabled:opacity-60"
               >
                 Add
               </button>
             </div>
-          </div>
+          </form>
         </div>
       )}
     </div>
-  );
+  )
 }

@@ -1,45 +1,53 @@
 import { useState } from "react"
 import axios from "axios"
+import { useForm } from "react-hook-form"
+import { zodResolver } from "@hookform/resolvers/zod"
 import { Mail, Lock } from "lucide-react"
 import { Link, useNavigate } from "react-router-dom"
 import { getApiErrorMessage } from "./services/api"
 import { loginUser } from "./services/authService"
+import {
+  loginSchema,
+  type LoginInput,
+  type LoginValues,
+} from "@/schemas/auth.schema"
 
 export default function Login() {
-
   const navigate = useNavigate()
-  const [email, setEmail] = useState("")
-  const [password, setPassword] = useState("")
-  const [error, setError] = useState("")
-  const [isSubmitting, setIsSubmitting] = useState(false)
+  const [submitError, setSubmitError] = useState("")
 
-const handleLogin = async () => {
-  setError("")
-  if (!email || !password) {
-    setError("Please enter both email and password.")
-    return
-  }
-  setIsSubmitting(true)
-  try {
-    const { data } = await loginUser({ email, password })
-    const role = data?.role?.toLowerCase()
-    navigate(role === "vendor" ? "/vendor/products" : "/", { replace: true })
-  } catch (error: unknown) {
-    // Backend returns an empty 500 for wrong email/password
-    if (axios.isAxiosError(error) && (error.response?.status === 500 || error.response?.status === 400)) {
-      setError("Incorrect email or password.")
-    } else {
-      setError(getApiErrorMessage(error, "Unable to sign in. Please check your credentials."))
+  const {
+    register,
+    handleSubmit,
+    formState: { errors, isSubmitting },
+  } = useForm<LoginInput, unknown, LoginValues>({
+    resolver: zodResolver(loginSchema),
+    defaultValues: { email: "", password: "" },
+  })
+
+  const onSubmit = async (values: LoginValues) => {
+    setSubmitError("")
+    try {
+      const { data } = await loginUser(values)
+      const role = data.role?.toLowerCase()
+      navigate(role === "vendor" ? "/vendor/products" : "/", { replace: true })
+    } catch (error: unknown) {
+      // Backend returns an empty 500 for wrong email/password
+      if (
+        axios.isAxiosError(error) &&
+        (error.response?.status === 500 || error.response?.status === 400)
+      ) {
+        setSubmitError("Incorrect email or password.")
+      } else {
+        setSubmitError(
+          getApiErrorMessage(error, "Unable to sign in. Please check your credentials.")
+        )
+      }
     }
-  } finally {
-    setIsSubmitting(false)
   }
-}
 
   return (
     <div className="min-h-screen flex bg-background">
-
-      
       <div
         className="hidden lg:flex w-1/2 relative text-white"
         style={{
@@ -58,7 +66,6 @@ const handleLogin = async () => {
         />
 
         <div className="relative z-20 p-12 flex flex-col justify-between w-full">
-
           <a href="/" className="flex items-center gap-3 cursor-pointer">
             <div className="w-10 h-10 rounded-full bg-card/20 flex items-center justify-center">
               ✦
@@ -67,9 +74,7 @@ const handleLogin = async () => {
           </a>
 
           <div>
-            <h2 className="text-4xl font-bold">
-              Welcome Back to CASA MOOD
-            </h2>
+            <h2 className="text-4xl font-bold">Welcome Back to CASA MOOD</h2>
             <p className="mt-6 text-lg text-white/90 max-w-md">
               Continue transforming interior designs into real market costs
               with AI-powered precision
@@ -82,57 +87,78 @@ const handleLogin = async () => {
         </div>
       </div>
 
-      
       <div className="flex w-full lg:w-1/2 items-center justify-center px-8 py-12">
-
-        <div className="w-full max-w-md">
-
-          <h2 className="text-3xl font-bold text-foreground">
-            Sign In
-          </h2>
+        <form
+          onSubmit={handleSubmit(onSubmit)}
+          noValidate
+          className="w-full max-w-md"
+        >
+          <h2 className="text-3xl font-bold text-foreground">Sign In</h2>
 
           <p className="mt-2 text-muted-foreground">
             Enter your credentials to access your account
           </p>
 
-          
           <div className="mt-8">
-            <label className="text-sm font-medium">
+            <label htmlFor="login-email" className="text-sm font-medium">
               Email Address
             </label>
 
-            <div className="mt-2 flex items-center bg-card rounded-xl px-4 py-3 shadow-sm">
+            <div
+              className={`mt-2 flex items-center bg-card rounded-xl px-4 py-3 shadow-sm ${
+                errors.email ? "ring-1 ring-red-400" : ""
+              }`}
+            >
               <Mail size={18} className="text-muted-foreground mr-3" />
               <input
+                id="login-email"
                 type="email"
                 placeholder="designer@example.com"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
+                aria-invalid={!!errors.email}
+                aria-describedby={errors.email ? "login-email-error" : undefined}
+                {...register("email")}
                 className="outline-none w-full bg-transparent"
               />
             </div>
+            {errors.email && (
+              <p id="login-email-error" className="text-red-500 text-xs mt-1.5">
+                {errors.email.message}
+              </p>
+            )}
           </div>
 
-          
           <div className="mt-6">
-            <label className="text-sm font-medium">
+            <label htmlFor="login-password" className="text-sm font-medium">
               Password
             </label>
 
-            <div className="mt-2 flex items-center bg-card rounded-xl px-4 py-3 shadow-sm">
+            <div
+              className={`mt-2 flex items-center bg-card rounded-xl px-4 py-3 shadow-sm ${
+                errors.password ? "ring-1 ring-red-400" : ""
+              }`}
+            >
               <Lock size={18} className="text-muted-foreground mr-3" />
               <input
+                id="login-password"
                 type="password"
                 placeholder="Enter your password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
+                aria-invalid={!!errors.password}
+                aria-describedby={
+                  errors.password ? "login-password-error" : undefined
+                }
+                {...register("password")}
                 className="outline-none w-full bg-transparent"
               />
             </div>
+            {errors.password && (
+              <p id="login-password-error" className="text-red-500 text-xs mt-1.5">
+                {errors.password.message}
+              </p>
+            )}
           </div>
 
-          {error && (
-            <p className="mt-4 text-sm text-red-500">{error}</p>
+          {submitError && (
+            <p className="mt-4 text-sm text-red-500">{submitError}</p>
           )}
 
           <div className="flex items-center justify-between mt-6 text-sm">
@@ -141,19 +167,20 @@ const handleLogin = async () => {
               Remember me
             </label>
 
-            <span className="text-gray-400 cursor-not-allowed" title="Not implemented">
+            <span
+              className="text-gray-400 cursor-not-allowed"
+              title="Not implemented"
+            >
               Forgot password?
             </span>
           </div>
 
-          
           <button
-            onClick={handleLogin}
+            type="submit"
             disabled={isSubmitting}
-            className="w-full mt-8 py-4 rounded-full text-white font-semibold text-lg shadow-lg hover:scale-[1.02] transition"
+            className="w-full mt-8 py-4 rounded-full text-white font-semibold text-lg shadow-lg hover:scale-[1.02] transition disabled:opacity-60"
             style={{
-              background:
-                "linear-gradient(135deg,#c76f56,#5e6b5f)",
+              background: "linear-gradient(135deg,#c76f56,#5e6b5f)",
             }}
           >
             Sign In →
@@ -161,11 +188,14 @@ const handleLogin = async () => {
 
           <p className="text-center mt-6 text-sm text-muted-foreground">
             Don't have an account?{" "}
-            <Link to="/signup" className="text-accent font-semibold hover:underline">
+            <Link
+              to="/signup"
+              className="text-accent font-semibold hover:underline"
+            >
               Sign Up
             </Link>
           </p>
-        </div>
+        </form>
       </div>
     </div>
   )
