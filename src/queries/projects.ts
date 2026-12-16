@@ -5,6 +5,7 @@ import {
   useQueryClient,
 } from "@tanstack/react-query"
 import api from "@/services/api"
+import { saveCatalog } from "@/services/catalogService"
 import {
   createProject,
   getProjectById,
@@ -16,6 +17,11 @@ import {
   type ProjectDetail,
   type ProjectSummary,
 } from "@/schemas/api"
+import {
+  createLocalFallbackProposal,
+  getLocalProjectById,
+  isLocalProjectId,
+} from "@/utils/localProjects"
 import { queryKeys } from "./keys"
 
 export function projectsQueryOptions() {
@@ -71,6 +77,18 @@ export interface CreateProposalInput {
 export function useCreateProposalMutation() {
   return useMutation({
     mutationFn: async ({ projectId, products }: CreateProposalInput) => {
+      if (isLocalProjectId(projectId)) {
+        const localProject = getLocalProjectById(projectId)
+        if (localProject) {
+          const { proposalId, catalogRecord } = createLocalFallbackProposal(
+            localProject,
+            products
+          )
+          saveCatalog(catalogRecord)
+          return proposalId
+        }
+      }
+
       const validated = createProposalRequestSchema.safeParse({
         projectId,
         selectedProducts: products.map((p) => ({

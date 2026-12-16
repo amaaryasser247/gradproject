@@ -9,6 +9,10 @@ import {
   type CatalogRecord,
   type Proposal,
 } from "@/schemas/api"
+import {
+  getLocalProposalById,
+  isLocalProposalId,
+} from "@/utils/localProjects"
 
 export type { CatalogProduct, CatalogRecord }
 
@@ -255,6 +259,11 @@ export async function getProposalById(
   proposalId: string,
   signal?: AbortSignal
 ): Promise<Proposal> {
+  if (isLocalProposalId(proposalId)) {
+    const localProposal = getLocalProposalById(proposalId)
+    if (localProposal) return localProposal
+  }
+
   const { data } = await api.get<unknown>(`/Proposals/${proposalId}`, { signal })
   return parseApiLenient(
     proposalSchema,

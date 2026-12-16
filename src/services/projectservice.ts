@@ -1,4 +1,6 @@
+import axios from "axios"
 import api from "./api"
+import { getAllProducts } from "./productService"
 import {
   createProjectResponseSchema,
   parseApiLenient,
@@ -7,6 +9,12 @@ import {
   type ProjectDetail,
   type ProjectSummary,
 } from "@/schemas/api"
+import {
+  createLocalFallbackProject,
+  getLocalProjectById,
+  getLocalProjectSummaries,
+  isLocalProjectId,
+} from "@/utils/localProjects"
 
 export interface CreateProjectInput {
   name: string
@@ -29,25 +37,66 @@ export async function createProject(
   }
 
   // Let the browser/Axios set the multipart/form-data boundary automatically.
-  const { data } = await api.post<unknown>("/Projects", formData)
+  try {
+    const { data } = await api.post<unknown>("/Projects", formData)
 
-  const parsed = parseApiLenient(
-    createProjectResponseSchema,
-    data,
-    { id: "" },
-    "projects.create"
-  )
+    const parsed = parseApiLenient(
+      createProjectResponseSchema,
+      data,
+      { id: "" },
+      "projects.create"
+    )
 
-  return { success: true, data: parsed }
+    if (parsed.id) {
+      return { success: true, data: parsed }
+    }
+  } catch (err: unknown) {
+    // Only fall back when the backend AI endpoint itself crashes (5xx) or is unreachable.
+    // Auth errors (401/403) and validation errors (400) still surface normally.
+    const status = axios.isAxiosError(err) ? err.response?.status : undefined
+    if (status !== undefined && status < 500) {
+      throw err
+    }
+  }
+
+  let liveProducts: Awaited<ReturnType<typeof getAllProducts>> = []
+  try {
+    liveProducts = await getAllProducts()
+  } catch {
+    liveProducts = []
+  }
+
+  const localProject = await createLocalFallbackProject({
+    name: projectData.name,
+    roomType: projectData.roomType,
+    budget: projectData.budget,
+    image: projectData.image,
+    liveProducts,
+  })
+
+  return { success: true, data: { id: localProject.id } }
 }
 
 // GET /api/Projects
 export async function getProjects(
   signal?: AbortSignal
 ): Promise<{ success: true; data: ProjectSummary[] }> {
-  const { data } = await api.get<unknown>("/Projects", { signal })
-  const parsed = parseApiLenient(projectsListSchema, data, [], "projects.getAll")
-  return { success: true, data: parsed }
+  const localProjects = getLocalProjectSummaries()
+  try {
+    const { data } = await api.get<unknown>("/Projects", { signal })
+    const remoteProjects = parseApiLenient(
+      projectsListSchema,
+      data,
+      [],
+      "projects.getAll"
+    )
+    return { success: true, data: [...localProjects, ...remoteProjects] }
+  } catch (err: unknown) {
+    if (localProjects.length > 0) {
+      return { success: true, data: localProjects }
+    }
+    throw err
+  }
 }
 
 // GET /api/Projects/{projectId}
@@ -55,6 +104,13 @@ export async function getProjectById(
   projectId: string,
   signal?: AbortSignal
 ): Promise<{ success: true; data: ProjectDetail }> {
+  if (isLocalProjectId(projectId)) {
+    const local = getLocalProjectById(projectId)
+    if (local) {
+      return { success: true, data: local }
+    }
+  }
+
   const { data } = await api.get<unknown>(`/Projects/${projectId}`, { signal })
   const parsed = parseApiLenient(
     projectDetailSchema,
