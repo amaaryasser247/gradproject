@@ -24,7 +24,7 @@ const jwtPayloadSchema = z.looseObject({
   [ASPNET_EMAIL_CLAIM]: z.string().optional(),
 })
 
-export interface DecodedJwtClaims {
+interface DecodedJwtClaims {
   fullName: string | null
   email: string | null
   role: UserRole | null

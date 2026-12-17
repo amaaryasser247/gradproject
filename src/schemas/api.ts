@@ -45,7 +45,7 @@ export function parseApiLenient<T>(
   return fallback
 }
 
-export function unwrapListSchema<T extends z.ZodType>(itemSchema: T) {
+function unwrapListSchema<T extends z.ZodType>(itemSchema: T) {
   return z.preprocess((raw) => {
     if (Array.isArray(raw)) return raw
     if (raw && typeof raw === "object") {
@@ -95,7 +95,7 @@ export type AuthResponse = z.infer<typeof authResponseSchema>
 
 /* =========================== Products =========================== */
 
-export const productSchema = z
+const productSchema = z
   .looseObject({})
   .transform((raw) => {
     const r = raw as Record<string, unknown>
@@ -167,7 +167,7 @@ export const productsListSchema = unwrapListSchema(productSchema)
 
 /* =========================== Categories =========================== */
 
-export const categorySchema = z
+const categorySchema = z
   .looseObject({})
   .transform((raw) => {
     const r = raw as Record<string, unknown>
@@ -212,7 +212,7 @@ export type Profile = z.infer<typeof profileSchema>
 
 /* =========================== Projects =========================== */
 
-export const projectSummarySchema = z
+const projectSummarySchema = z
   .looseObject({})
   .transform((raw) => {
     const r = raw as Record<string, unknown>
@@ -538,7 +538,7 @@ export type ProjectDetail = z.infer<typeof projectDetailSchema>
 
 /* =========================== Proposals =========================== */
 
-export const proposalItemSchema = z
+const proposalItemSchema = z
   .looseObject({})
   .transform((raw) => {
     const p = raw as Record<string, unknown>
@@ -605,8 +605,6 @@ export const proposalItemSchema = z
     }
   })
 
-export type ProposalItem = z.infer<typeof proposalItemSchema>
-
 export const proposalSchema = z
   .looseObject({})
   .transform((raw) => {
@@ -671,8 +669,6 @@ export const createProposalRequestSchema = z.object({
   ),
 })
 
-export type CreateProposalRequest = z.infer<typeof createProposalRequestSchema>
-
 export const loginRequestSchema = z.object({
   email: z.email(),
   password: z.string().min(1),
@@ -692,7 +688,7 @@ export const createCategoryRequestSchema = z.object({
 
 /* =========================== localStorage Schemas =========================== */
 
-export const storedCatalogProductSchema = z.looseObject({
+const storedCatalogProductSchema = z.looseObject({
   id: z.string(),
   name: z.string(),
   category: z.string().optional().default(""),
@@ -710,7 +706,7 @@ export const storedCatalogProductSchema = z.looseObject({
 
 export type CatalogProduct = z.infer<typeof storedCatalogProductSchema>
 
-export const storedCatalogSchema = z.looseObject({
+const storedCatalogSchema = z.looseObject({
   id: z.string(),
   name: z.string(),
   projectId: z.string().optional(),
@@ -727,7 +723,7 @@ export type CatalogRecord = z.infer<typeof storedCatalogSchema>
 export const storedCatalogsSchema = z.array(storedCatalogSchema)
 export const deletedCatalogIdsSchema = z.array(z.string())
 
-export const userRoleSchema = z.enum(["vendor", "designer"])
+const userRoleSchema = z.enum(["vendor", "designer"])
 export type UserRole = z.infer<typeof userRoleSchema>
 
 export const storedUserSchema = z.object({

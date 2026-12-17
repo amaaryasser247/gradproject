@@ -15,7 +15,7 @@ import {
   type RoomFinishSettings,
 } from "./types"
 
-export interface WallSegment {
+interface WallSegment {
   id: "north" | "south" | "west" | "east"
   group: THREE.Group
   center: THREE.Vector3
@@ -522,7 +522,7 @@ const WALL_BACKED_TYPES = new Set<FurnitureType>([
   "nightstand",
 ])
 
-export interface ReconstructionCameraHint {
+interface ReconstructionCameraHint {
   imageAspect?: number
   backWallFloorY?: number
 }

@@ -19,8 +19,8 @@ const LOCAL_PROPOSALS_KEY = "casaMoodLocalProposals"
 const MAX_IMAGE_WIDTH = 960
 const JPEG_QUALITY = 0.78
 
-export const LOCAL_PROJECT_PREFIX = "local-"
-export const LOCAL_PROPOSAL_PREFIX = "local-prop-"
+const LOCAL_PROJECT_PREFIX = "local-"
+const LOCAL_PROPOSAL_PREFIX = "local-prop-"
 
 export function isLocalProjectId(id: string | undefined): boolean {
   return Boolean(id && id.startsWith(LOCAL_PROJECT_PREFIX))
@@ -125,7 +125,7 @@ const localProjectStoredSchema = z.object({
 const storedProjectsSchema = z.array(localProjectStoredSchema).catch([])
 const storedProposalsSchema = z.record(z.string(), proposalSchema).catch({})
 
-export function getLocalProjects(): ProjectDetail[] {
+function getLocalProjects(): ProjectDetail[] {
   try {
     const raw = localStorage.getItem(LOCAL_PROJECTS_KEY)
     if (!raw) return []

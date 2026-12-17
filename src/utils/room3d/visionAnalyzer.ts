@@ -6,7 +6,7 @@ import {
   type RoomPhotoAnalysis,
 } from "./types"
 
-export interface VisionProgressInfo {
+interface VisionProgressInfo {
   status: string
   progress?: number
 }

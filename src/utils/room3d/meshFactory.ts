@@ -10,7 +10,7 @@ import type {
   ObjectMaterialStyle,
 } from "./types"
 
-export interface DimensionsM {
+interface DimensionsM {
   width: number
   depth: number
   height: number

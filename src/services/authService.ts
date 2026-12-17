@@ -1,9 +1,5 @@
 import api from "./api"
 import {
-  clearAuthStorage,
-  getToken as readStoredToken,
-} from "@/auth/tokenStorage"
-import {
   authResponseSchema,
   loginRequestSchema,
   parseApiLenient,
@@ -11,7 +7,7 @@ import {
 } from "@/schemas/api"
 import type { LoginValues } from "@/schemas/auth.schema"
 
-export interface AuthServiceResult {
+interface AuthServiceResult {
   success: true
   data: AuthResponse
 }
@@ -51,16 +47,4 @@ export async function loginUser(
   )
 
   return { success: true, data: parsed }
-}
-
-export function logoutUser(): void {
-  clearAuthStorage()
-}
-
-export function getToken(): string | null {
-  return readStoredToken()
-}
-
-export function isAuthenticated(): boolean {
-  return !!readStoredToken()
 }

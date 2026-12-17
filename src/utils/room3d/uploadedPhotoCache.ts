@@ -6,7 +6,7 @@ const MAX_PERSISTED_PHOTOS = 5
 const MAX_WIDTH = 1024
 const JPEG_QUALITY = 0.82
 
-export function fileToCompactDataUrl(file: File): Promise<string | null> {
+function fileToCompactDataUrl(file: File): Promise<string | null> {
   return new Promise((resolve) => {
     const objectUrl = URL.createObjectURL(file)
     const img = new Image()
@@ -48,7 +48,7 @@ export function fileToCompactDataUrl(file: File): Promise<string | null> {
 /**
  * Persists an already-encoded compact JPEG data URL for a projectId.
  */
-export function cacheProjectPhotoDataUrl(
+function cacheProjectPhotoDataUrl(
   projectId: string,
   dataUrl: string
 ): void {
@@ -79,10 +79,6 @@ export function cacheProjectPhotoDataUrl(
   } catch {
     // ignore localStorage quota errors
   }
-}
-
-export function getPreparedProjectPhoto(file: File): string | undefined {
-  return preparedByFile.get(file)
 }
 
 export async function prepareProjectPhoto(file: File): Promise<string | null> {

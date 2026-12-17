@@ -69,7 +69,7 @@ export function useCreateProjectMutation() {
   })
 }
 
-export interface CreateProposalInput {
+interface CreateProposalInput {
   projectId: string
   products: Array<{ id: string; quantity: number }>
 }

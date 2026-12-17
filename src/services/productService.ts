@@ -1,7 +1,6 @@
 import api from "./api"
 import {
   parseApiLenient,
-  productSchema,
   productsListSchema,
   type Product,
 } from "@/schemas/api"
@@ -12,15 +11,6 @@ export async function getProducts(signal?: AbortSignal): Promise<Product[]> {
 }
 
 export const getAllProducts = getProducts
-
-export async function getProductById(
-  id: string | number,
-  signal?: AbortSignal
-): Promise<Product | null> {
-  const { data } = await api.get<unknown>(`/Products/${id}`, { signal })
-  const parsed = productSchema.safeParse(data)
-  return parsed.success ? parsed.data : null
-}
 
 export async function createProduct(productData: FormData): Promise<unknown> {
   const { data } = await api.post<unknown>("/Products", productData)

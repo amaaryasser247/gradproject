@@ -1,9 +1,9 @@
 import { z } from "zod"
 
 export const PRODUCT_CATEGORIES = ["Seating", "Tables", "Lighting", "Decor"] as const
-export type ProductCategory = (typeof PRODUCT_CATEGORIES)[number]
+type ProductCategory = (typeof PRODUCT_CATEGORIES)[number]
 
-export const CATEGORY_IDS: Record<ProductCategory, number> = {
+const CATEGORY_IDS: Record<ProductCategory, number> = {
   Seating: 1,
   Tables: 2,
   Lighting: 3,

@@ -2,7 +2,7 @@ import { z } from "zod"
 import { storedUserSchema, type StoredUser } from "@/schemas/api"
 
 export const TOKEN_KEY = "token"
-export const REFRESH_TOKEN_KEY = "refreshToken"
+const REFRESH_TOKEN_KEY = "refreshToken"
 export const USER_KEY = "casamood_user"
 
 export function getToken(): string | null {
@@ -15,14 +15,6 @@ export function getToken(): string | null {
 
 export function setToken(token: string): void {
   localStorage.setItem(TOKEN_KEY, token)
-}
-
-export function getRefreshToken(): string | null {
-  try {
-    return localStorage.getItem(REFRESH_TOKEN_KEY)
-  } catch {
-    return null
-  }
 }
 
 export function setRefreshToken(token: string): void {

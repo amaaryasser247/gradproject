@@ -16,7 +16,7 @@ import {
 
 export type { CatalogProduct, CatalogRecord }
 
-export const TAX_RATE = 0.14
+const TAX_RATE = 0.14
 export const SERVICE_FEE = 500
 
 export interface CatalogTotals {
@@ -28,7 +28,7 @@ export interface CatalogTotals {
   isOverBudget: boolean
 }
 
-export interface SendCatalogEmailInput {
+interface SendCatalogEmailInput {
   email: string
   catalog: CatalogRecord
   totals: CatalogTotals
@@ -119,7 +119,7 @@ const bedroomSeedProducts: CatalogProduct[] = [
   catalogProducts[4],
 ].filter((item): item is CatalogProduct => item !== undefined)
 
-export const seedCatalogs: CatalogRecord[] = [
+const seedCatalogs: CatalogRecord[] = [
   {
     id: "1",
     name: "Modern Living Room",
@@ -194,10 +194,6 @@ export function getCatalogs(): CatalogRecord[] {
   ]
 }
 
-export function getCatalogById(id: string): CatalogRecord | undefined {
-  return getCatalogs().find((catalog) => catalog.id === id) || seedCatalogs[0]
-}
-
 export function saveCatalog(catalog: CatalogRecord): void {
   const catalogs = getStoredCatalogs()
   const nextCatalogs: CatalogRecord[] = [
@@ -219,7 +215,7 @@ export function deleteCatalog(catalogId: string): void {
   localStorage.setItem("casaMoodDeletedCatalogs", JSON.stringify([...deletedIds]))
 }
 
-export function getStoredCatalogs(): CatalogRecord[] {
+function getStoredCatalogs(): CatalogRecord[] {
   try {
     const raw = localStorage.getItem("casaMoodCatalogs")
     if (!raw) return []
@@ -237,7 +233,7 @@ export function getStoredCatalogs(): CatalogRecord[] {
   }
 }
 
-export function getDeletedCatalogIds(): string[] {
+function getDeletedCatalogIds(): string[] {
   try {
     const raw = localStorage.getItem("casaMoodDeletedCatalogs")
     if (!raw) return []
@@ -311,7 +307,7 @@ export function buildShareUrl(catalogId: string): string {
   return `${origin}/dashboard/catalog/${catalogId}?shared=true`
 }
 
-export function buildEmailBody(
+function buildEmailBody(
   catalog: CatalogRecord,
   totals: CatalogTotals,
   shareUrl: string

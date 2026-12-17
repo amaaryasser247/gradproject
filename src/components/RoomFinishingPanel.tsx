@@ -20,7 +20,7 @@ import {
   type WallStyleId,
 } from "@/utils/room3d/types"
 
-export interface RoomFinishingPanelProps {
+interface RoomFinishingPanelProps {
   finish: RoomFinishSettings
   onChangeFinish: (patch: Partial<RoomFinishSettings>) => void
   onResetToPhotoPalette: () => void

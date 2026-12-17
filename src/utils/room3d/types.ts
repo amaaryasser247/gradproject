@@ -27,7 +27,7 @@ export type FurnitureType =
   | "curtain"
   | "door"
 
-export type PlacementMode = "floor" | "tabletop" | "wall" | "ceiling" | "rug"
+type PlacementMode = "floor" | "tabletop" | "wall" | "ceiling" | "rug"
 
 export type ObjectMaterialStyle =
   | "photo"
