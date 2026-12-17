@@ -59,6 +59,8 @@ export interface RoomPhotoAnalysis {
   isWarmMood: boolean
   imageWidth: number
   imageHeight: number
+  /** Normalized Y (0..1) where the back wall meets the floor, inferred from SegFormer wall+floor masks */
+  backWallFloorY: number
 }
 
 export type WallStyleId =

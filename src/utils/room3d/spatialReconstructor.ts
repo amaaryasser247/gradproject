@@ -462,9 +462,11 @@ export function getCameraPreset(
 ): { position: THREE.Vector3; target: THREE.Vector3 } {
   const { width: W, depth: D, height: H } = dims
   if (preset === "inside") {
+    // Centered 1-point perspective camera matching standard interior 2D room photography:
+    // North back wall centered, West & East walls symmetrically visible, full floor in view.
     return {
-      position: new THREE.Vector3(W * 0.14, 1.4, D * 0.44),
-      target: new THREE.Vector3(-0.04, 0.94, -D * 0.36),
+      position: new THREE.Vector3(0, 1.46, D * 0.62),
+      target: new THREE.Vector3(0, 1.04, -D * 0.36),
     }
   }
   if (preset === "top") {
@@ -520,6 +522,142 @@ const WALL_BACKED_TYPES = new Set<FurnitureType>([
   "nightstand",
 ])
 
+export interface ReconstructionCameraHint {
+  imageAspect?: number
+  backWallFloorY?: number
+}
+
+/**
+ * Projectively unprojects a 2D floor contact point (u, v) using true 1/Z camera
+ * perspective calibrated against the photo's segmented wall/floor horizon line
+ * (backWallFloorY), so every 3D object lands on the exact same viewport line of
+ * sight as in the uploaded 2D photo.
+ */
+function unprojectFloorPoint(
+  u: number,
+  v: number,
+  room: RoomDimensions,
+  aspect: number,
+  backWallFloorY: number
+): { x: number; z: number; depthT: number } {
+  const camZ = room.depth * 0.62
+  const tBack = camZ + room.depth * 0.5 // distance from camera to North back wall
+  const tanHalfY = Math.tan(THREE.MathUtils.degToRad(56 * 0.5))
+  const tanHalfX = tanHalfY * Math.max(1.15, Math.min(1.9, aspect))
+
+  const horizonY = Math.max(0.28, backWallFloorY - 0.17)
+  const k = tBack * Math.max(0.1, backWallFloorY - horizonY)
+  const denom = Math.max(0.09, Math.max(backWallFloorY, v) - horizonY)
+  const depthT = Math.max(1.1, Math.min(tBack, k / denom))
+
+  const ndcX = u * 2 - 1
+  const x = depthT * ndcX * tanHalfX * 0.78
+  const z = camZ - depthT
+  return { x, z, depthT }
+}
+
+interface OccupiedBox {
+  x: number
+  z: number
+  hw: number
+  hd: number
+  cx2d: number
+  isWallBacked: boolean
+}
+
+function getHalfExtents(
+  dims: { width: number; depth: number },
+  rotY: number
+): { hw: number; hd: number } {
+  const cos = Math.abs(Math.cos(rotY))
+  const sin = Math.abs(Math.sin(rotY))
+  return {
+    hw: (dims.width * cos + dims.depth * sin) * 0.5,
+    hd: (dims.width * sin + dims.depth * cos) * 0.5,
+  }
+}
+
+/**
+ * Resolves 2D floor AABB collisions deterministically so small objects
+ * (lamps, stools, chairs, vases) never clip inside or behind a bed/sofa/wardrobe.
+ */
+function resolveFloorOverlap(
+  initX: number,
+  initZ: number,
+  dims: { width: number; depth: number },
+  rotY: number,
+  cx2d: number,
+  room: RoomDimensions,
+  occupied: OccupiedBox[],
+  gap = 0.08
+): { x: number; z: number; hw: number; hd: number } {
+  const { hw, hd } = getHalfExtents(dims, rotY)
+  let { x, z } = clampFloorPosition(initX, initZ, dims, rotY, room)
+
+  const overlapsAny = (cx: number, cz: number, skip?: OccupiedBox): OccupiedBox | undefined =>
+    occupied.find(
+      (o) =>
+        o !== skip &&
+        Math.abs(cx - o.x) < hw + o.hw + gap &&
+        Math.abs(cz - o.z) < hd + o.hd + gap
+    )
+
+  for (let pass = 0; pass < 10; pass++) {
+    const hit = overlapsAny(x, z)
+    if (!hit) break
+
+    const dirX = Math.abs(cx2d - hit.cx2d) > 0.02
+      ? cx2d < hit.cx2d
+        ? -1
+        : 1
+      : x >= hit.x
+        ? 1
+        : -1
+
+    const sepX = hit.hw + hw + gap + 0.04
+    const sepZ = hit.hd + hd + gap + 0.04
+
+    const candidates: Array<{ x: number; z: number }> = [
+      { x: hit.x + dirX * sepX, z },
+      { x, z: hit.z + sepZ },
+      { x: hit.x - dirX * sepX, z },
+      { x: hit.x + dirX * sepX, z: hit.z + sepZ * 0.65 },
+    ]
+    if (!hit.isWallBacked) {
+      candidates.push({ x, z: hit.z - sepZ })
+    }
+
+    let best: { x: number; z: number; cost: number } | null = null
+    for (const cand of candidates) {
+      const cl = clampFloorPosition(cand.x, cand.z, dims, rotY, room)
+      const stillHitsCurrent =
+        Math.abs(cl.x - hit.x) < hw + hit.hw + gap * 0.6 &&
+        Math.abs(cl.z - hit.z) < hd + hit.hd + gap * 0.6
+      if (stillHitsCurrent) continue
+
+      const extraPenalty = overlapsAny(cl.x, cl.z, hit) ? 5 : 0
+      const dist = Math.hypot(cl.x - initX, cl.z - initZ)
+      const cost = dist + extraPenalty
+      if (!best || cost < best.cost) {
+        best = { x: cl.x, z: cl.z, cost }
+      }
+    }
+
+    if (best) {
+      x = best.x
+      z = best.z
+    } else {
+      const cl = clampFloorPosition(x, hit.z + sepZ, dims, rotY, room)
+      x = cl.x
+      z = cl.z
+      break
+    }
+  }
+
+  const finalPos = clampFloorPosition(x, z, dims, rotY, room)
+  return { x: finalPos.x, z: finalPos.z, hw, hd }
+}
+
 /**
  * Reconstructs exact 3D coordinates, orientations, wall/ceiling/tabletop
  * attachments, and proportional scales purely from the detected 2D bounding
@@ -527,47 +665,49 @@ const WALL_BACKED_TYPES = new Set<FurnitureType>([
  */
 export function reconstruct3DPlacements(
   elements: DetectedRoomElement[],
-  room: RoomDimensions
+  room: RoomDimensions,
+  hint?: ReconstructionCameraHint
 ): Placed3DObject[] {
   const { width: W, depth: D, height: H } = room
-  const placed: Placed3DObject[] = []
-  const occupiedCircles: Array<{ x: number; z: number; r: number }> = []
+  const aspect = hint?.imageAspect ?? 1.45
+  const backWallFloorY = hint?.backWallFloorY ?? 0.62
 
-  // Separate by placement tier so host tables are placed BEFORE tabletop vases/lamps
+  const placed: Placed3DObject[] = []
+  const occupiedBoxes: OccupiedBox[] = []
+
   const rugs = elements.filter((e) => getPlacementMode(e.type) === "rug")
   const floorItems = elements.filter((e) => getPlacementMode(e.type) === "floor")
   const tabletopItems = elements.filter((e) => getPlacementMode(e.type) === "tabletop")
   const wallItems = elements.filter((e) => getPlacementMode(e.type) === "wall")
   const ceilingItems = elements.filter((e) => getPlacementMode(e.type) === "ceiling")
 
-  // Place largest floor items first (beds, wardrobes, sofas) so smaller items nest cleanly around them
-  floorItems.sort(
-    (a, b) =>
-      b.box.width * b.box.height - a.box.width * a.box.height
-  )
-
-  const usableW = Math.max(1.2, W - 0.85)
-  const usableD = Math.max(1.2, D - 0.85)
+  // Place primary hero items first (bed/sofa/wardrobe before nightstands/tables/chairs)
+  const priorityOrder = (t: FurnitureType): number => {
+    if (t === "bed" || t === "sofa") return 0
+    if (t === "wardrobe" || t === "bookshelf" || t === "dresser" || t === "tv_stand") return 1
+    if (t === "dining_table" || t === "desk" || t === "coffee_table") return 2
+    if (t === "nightstand") return 3
+    return 4
+  }
+  floorItems.sort((a, b) => {
+    const pDiff = priorityOrder(a.type) - priorityOrder(b.type)
+    if (pDiff !== 0) return pDiff
+    return b.box.width * b.box.height - a.box.width * a.box.height
+  })
 
   // 1. Floor Rugs
   for (const el of rugs) {
     const base = DEFAULT_FURNITURE_DIMS.rug
     const cx = el.box.x + el.box.width * 0.5
-    const bottomY = el.box.y + el.box.height
-    const scale = Math.max(0.75, Math.min(1.3, el.box.width / 0.52))
+    const cy = el.box.y + el.box.height * 0.65
+    const proj = unprojectFloorPoint(cx, cy, room, aspect, backWallFloorY)
+    const scale = Math.max(0.8, Math.min(1.32, el.box.width / 0.52))
     const dims = {
       width: base.width * scale,
       depth: base.depth * scale,
       height: base.height,
     }
-    const depthNorm = Math.max(0, Math.min(1, (bottomY - 0.45) / 0.5))
-    const clamped = clampFloorPosition(
-      (cx - 0.5) * usableW * 0.7,
-      (depthNorm - 0.55) * usableD,
-      dims,
-      0,
-      room
-    )
+    const clamped = clampFloorPosition(proj.x, proj.z, dims, 0, room)
     placed.push({
       element: el,
       position: { x: clamped.x, y: 0.004, z: clamped.z },
@@ -578,14 +718,17 @@ export function reconstruct3DPlacements(
     })
   }
 
-  // 2. Floor Furniture (Bed, Wardrobe, Sofa, Tables, Chairs, Dresser, Desk, Plants...)
+  // 2. Floor Furniture (Bed, Wardrobe, Sofa, Tables, Nightstands, Chairs, Plants...)
   const placedFloorMap = new Map<string, Placed3DObject>()
+  let placedBed: Placed3DObject | null = null
+  let primaryHero: Placed3DObject | null = null
+
   for (const el of floorItems) {
     const base = DEFAULT_FURNITURE_DIMS[el.type]
     const cx = el.box.x + el.box.width * 0.5
     const bottomY = el.box.y + el.box.height
+    const proj = unprojectFloorPoint(cx, bottomY, room, aspect, backWallFloorY)
 
-    // Subtle proportional scale from detected bounding box width (kept within ergonomic bounds)
     const refBoxW =
       el.type === "bed" || el.type === "sofa"
         ? 0.42
@@ -594,60 +737,85 @@ export function reconstruct3DPlacements(
           : el.type === "nightstand" || el.type === "plant" || el.type === "stool"
             ? 0.14
             : 0.24
-    const sizeFactor = Math.max(0.82, Math.min(1.22, el.box.width / refBoxW))
+    const sizeFactor = Math.max(0.84, Math.min(1.22, el.box.width / refBoxW))
     const dims = {
       width: base.width * sizeFactor,
       depth: base.depth * Math.min(1.12, Math.max(0.88, sizeFactor)),
       height: base.height,
     }
 
-    let x = (cx - 0.5) * usableW
-    const depthNorm = Math.max(0, Math.min(1, (bottomY - 0.42) / 0.53))
-    let z = (depthNorm - 0.58) * usableD
+    let x = proj.x
+    let z = proj.z
     let rotY = 0
+    let isWallBacked = false
 
-    // Snap wall-backed furniture cleanly to the wall it occupies in the 2D photo
-    if (WALL_BACKED_TYPES.has(el.type)) {
-      if (cx < 0.24) {
-        rotY = Math.PI / 2 // West wall -> face East
-        x = -W * 0.5 + dims.depth * 0.5 + 0.1
-      } else if (cx > 0.76 && el.type !== "nightstand") {
-        rotY = -Math.PI / 2 // East wall -> face West
-        x = W * 0.5 - dims.depth * 0.5 - 0.1
-      } else if (depthNorm < 0.68 || el.type === "bed" || el.type === "wardrobe") {
-        rotY = 0 // North back wall -> face South
+    // Special relational anchor: Nightstand sits cleanly beside the detected Bed on its exact side!
+    if (el.type === "nightstand" && placedBed) {
+      const bedCx =
+        placedBed.element.box.x + placedBed.element.box.width * 0.5
+      const side = cx < bedCx ? -1 : 1
+      rotY = placedBed.rotationY
+      isWallBacked = true
+      if (rotY === 0) {
+        x =
+          placedBed.position.x +
+          side * (placedBed.dimensions.width * 0.5 + dims.width * 0.5 + 0.14)
         z = -D * 0.5 + dims.depth * 0.5 + 0.1
-      } else if (depthNorm > 0.85) {
-        rotY = Math.PI // Front South edge -> face North
+      } else {
+        x = placedBed.position.x
+        z =
+          placedBed.position.z +
+          side * (placedBed.dimensions.width * 0.5 + dims.width * 0.5 + 0.14)
+      }
+    } else if (WALL_BACKED_TYPES.has(el.type)) {
+      if (cx < 0.22 && el.type !== "bed") {
+        rotY = Math.PI / 2 // West wall -> face East
+        x = -W * 0.5 + dims.depth * 0.5 + 0.08
+        isWallBacked = true
+      } else if (cx > 0.78 && el.type !== "bed") {
+        rotY = -Math.PI / 2 // East wall -> face West
+        x = W * 0.5 - dims.depth * 0.5 - 0.08
+        isWallBacked = true
+      } else if (
+        el.type === "bed" ||
+        el.type === "wardrobe" ||
+        el.type === "bookshelf" ||
+        bottomY < backWallFloorY + 0.22
+      ) {
+        rotY = 0 // North back wall -> face South
+        z = -D * 0.5 + dims.depth * 0.5 + 0.08
+        isWallBacked = true
+      } else if (bottomY > 0.88) {
+        rotY = Math.PI
       }
     } else {
-      // Chairs & armchairs face slightly toward room center
-      if (cx < 0.3) rotY = Math.PI * 0.42
-      else if (cx > 0.7) rotY = -Math.PI * 0.42
+      if (cx < 0.3) rotY = Math.PI * 0.38
+      else if (cx > 0.7) rotY = -Math.PI * 0.38
     }
 
-    // Gentle non-overlapping nudging so two detected pieces don't intersect
-    const radius = Math.max(dims.width, dims.depth) * 0.42
-    for (let attempt = 0; attempt < 12; attempt++) {
-      const hit = occupiedCircles.find(
-        (o) => Math.hypot(x - o.x, z - o.z) < radius + o.r + 0.08
-      )
-      if (!hit) break
-      const angle = (attempt * Math.PI) / 4 + 0.35
-      const step = radius + hit.r + 0.14
-      x = hit.x + Math.cos(angle) * step
-      z = hit.z + Math.sin(angle) * step
-      const cl = clampFloorPosition(x, z, dims, rotY, room)
-      x = cl.x
-      z = cl.z
-    }
-
-    const finalPos = clampFloorPosition(x, z, dims, rotY, room)
-    occupiedCircles.push({ x: finalPos.x, z: finalPos.z, r: radius })
+    // Strict 2D AABB collision separation
+    const resolved = resolveFloorOverlap(
+      x,
+      z,
+      dims,
+      rotY,
+      cx,
+      room,
+      occupiedBoxes,
+      0.08
+    )
+    occupiedBoxes.push({
+      x: resolved.x,
+      z: resolved.z,
+      hw: resolved.hw,
+      hd: resolved.hd,
+      cx2d: cx,
+      isWallBacked,
+    })
 
     const obj: Placed3DObject = {
       element: el,
-      position: { x: finalPos.x, y: 0, z: finalPos.z },
+      position: { x: resolved.x, y: 0, z: resolved.z },
       rotationY: rotY,
       scale: 1,
       dimensions: dims,
@@ -655,16 +823,21 @@ export function reconstruct3DPlacements(
     }
     placed.push(obj)
     placedFloorMap.set(el.id, obj)
+    if (el.type === "bed" && !placedBed) {
+      placedBed = obj
+    }
+    if (!primaryHero && (el.type === "bed" || el.type === "sofa" || el.type === "dining_table")) {
+      primaryHero = obj
+    }
   }
 
-  // 3. Tabletop Objects (Vase, Table Lamp) — automatically snap ON TOP of matching 3D tables/dressers!
+  // 3. Tabletop Objects (Vase, Table Lamp) — snap cleanly ON TOP of matching host surfaces
   const hostUsageCount = new Map<string, number>()
   for (const el of tabletopItems) {
     const cx = el.box.x + el.box.width * 0.5
     const bottomY = el.box.y + el.box.height
     const base = DEFAULT_FURNITURE_DIMS[el.type]
 
-    // Find best host table/nightstand/dresser/desk whose 2D box sits underneath this item
     let bestHost: Placed3DObject | null = null
     let bestDist = Infinity
 
@@ -675,8 +848,8 @@ export function reconstruct3DPlacements(
       const hBottom = hb.y + hb.height
       const horizDist = Math.abs(cx - hCx)
       const overlapsHoriz =
-        cx >= hb.x - 0.08 && cx <= hb.x + hb.width + 0.08
-      const sitsAboveOrOn = bottomY <= hBottom + 0.12 && bottomY >= hb.y - 0.12
+        cx >= hb.x - 0.12 && cx <= hb.x + hb.width + 0.12
+      const sitsAboveOrOn = bottomY <= hBottom + 0.16 && bottomY >= hb.y - 0.16
       if (overlapsHoriz && sitsAboveOrOn && horizDist < bestDist) {
         bestDist = horizDist
         bestHost = candidate
@@ -687,9 +860,11 @@ export function reconstruct3DPlacements(
       const used = hostUsageCount.get(bestHost.element.id) ?? 0
       hostUsageCount.set(bestHost.element.id, used + 1)
 
-      // Offset slightly along host tabletop if multiple items (e.g. lamp + vase) share one table
       const localOffset =
-        used === 0 ? 0 : (used % 2 === 1 ? 1 : -1) * Math.min(0.24, bestHost.dimensions.width * 0.25)
+        used === 0
+          ? 0
+          : (used % 2 === 1 ? 1 : -1) *
+            Math.min(0.24, bestHost.dimensions.width * 0.25)
       const ox = Math.cos(bestHost.rotationY) * localOffset
       const oz = -Math.sin(bestHost.rotationY) * localOffset
 
@@ -707,22 +882,57 @@ export function reconstruct3DPlacements(
         hostId: bestHost.element.id,
       })
     } else {
-      // No table under it -> e.g. tall sculptural floor vase or freestanding accent!
-      const isTallFloorVase = el.type === "vase" && el.box.height > 0.22
-      const dims = isTallFloorVase
-        ? { width: 0.34, depth: 0.34, height: 0.68 }
-        : { ...base }
-      const depthNorm = Math.max(0, Math.min(1, (bottomY - 0.42) / 0.53))
-      const cl = clampFloorPosition(
-        (cx - 0.5) * usableW,
-        (depthNorm - 0.58) * usableD,
+      // No host table beneath -> promote unhosted lamp to standing floor lamp or tall floor vase
+      const promotedType: FurnitureType =
+        el.type === "lamp" ? "floor_lamp" : el.type
+      const dims =
+        promotedType === "floor_lamp"
+          ? { ...DEFAULT_FURNITURE_DIMS.floor_lamp }
+          : el.type === "vase" && el.box.height > 0.2
+            ? { width: 0.34, depth: 0.34, height: 0.68 }
+            : { ...base }
+      const proj = unprojectFloorPoint(cx, bottomY, room, aspect, backWallFloorY)
+      let x = proj.x
+      let z = proj.z
+
+      // Relational bedside rule: if a lamp sits on the left/right flank of a bed with an occluded nightstand,
+      // stand it cleanly beside the bed (never clipping behind the headboard!).
+      if (
+        promotedType === "floor_lamp" &&
+        placedBed &&
+        placedBed.rotationY === 0 &&
+        bottomY <= placedBed.element.box.y + placedBed.element.box.height + 0.1
+      ) {
+        const bedCx =
+          placedBed.element.box.x + placedBed.element.box.width * 0.5
+        const side = cx < bedCx ? -1 : 1
+        x =
+          placedBed.position.x +
+          side * (placedBed.dimensions.width * 0.5 + dims.width * 0.5 + 0.28)
+        z = -D * 0.5 + dims.depth * 0.5 + 0.24
+      }
+
+      const resolved = resolveFloorOverlap(
+        x,
+        z,
         dims,
         0,
-        room
+        cx,
+        room,
+        occupiedBoxes,
+        0.1
       )
+      occupiedBoxes.push({
+        x: resolved.x,
+        z: resolved.z,
+        hw: resolved.hw,
+        hd: resolved.hd,
+        cx2d: cx,
+        isWallBacked: false,
+      })
       placed.push({
-        element: el,
-        position: { x: cl.x, y: 0, z: cl.z },
+        element: { ...el, type: promotedType },
+        position: { x: resolved.x, y: 0, z: resolved.z },
         rotationY: 0,
         scale: 1,
         dimensions: dims,
@@ -731,18 +941,28 @@ export function reconstruct3DPlacements(
     }
   }
 
-  // 4. Wall-Mounted Elements (Window, Curtain, Door, Mirror, Painting, TV)
+  // 4. Wall-Mounted Elements (Window, Curtain, Door, Mirror, Painting, TV) with wall de-overlapping
+  const wallUsedSpans: Record<
+    "north" | "west" | "east",
+    Array<{ pos: number; halfW: number; type: FurnitureType }>
+  > = {
+    north: [],
+    west: [],
+    east: [],
+  }
+
   for (const el of wallItems) {
     const cx = el.box.x + el.box.width * 0.5
     const cy = el.box.y + el.box.height * 0.5
     const base = DEFAULT_FURNITURE_DIMS[el.type]
 
     const wallSide: "north" | "west" | "east" =
-      cx < 0.22 ? "west" : cx > 0.78 ? "east" : "north"
+      cx < 0.24 ? "west" : cx > 0.76 ? "east" : "north"
+    const wallLen = wallSide === "north" ? W : D
 
-    const scaleW = Math.max(0.75, Math.min(1.35, el.box.width / 0.26))
+    const scaleW = Math.max(0.75, Math.min(1.3, el.box.width / 0.25))
     const dims = {
-      width: Math.min(wallSide === "north" ? W - 0.6 : D - 0.6, base.width * scaleW),
+      width: Math.min(wallLen - 0.6, base.width * scaleW),
       depth: base.depth,
       height:
         el.type === "curtain"
@@ -755,25 +975,52 @@ export function reconstruct3DPlacements(
     const baseY =
       el.type === "door" || el.type === "curtain"
         ? 0
-        : Math.max(0.72, Math.min(H - dims.height - 0.22, (1 - cy) * H - dims.height * 0.4))
+        : Math.max(
+            0.78,
+            Math.min(H - dims.height - 0.2, (1 - cy) * H - dims.height * 0.42)
+          )
 
+    // Initial coordinate along the chosen wall
+    let along =
+      wallSide === "north"
+        ? (cx - 0.5) * (W - 0.7)
+        : (el.box.y + el.box.height - 0.55) * (D - 0.8) * 0.85
+
+    // Prevent two solid wall items (e.g. paintings/mirrors/doors) from overlapping on the same wall
+    const halfW = dims.width * 0.5
+    const spans = wallUsedSpans[wallSide]
+    const canOverlapCurtain = el.type === "curtain" || el.type === "window"
+    for (let attempt = 0; attempt < 6; attempt++) {
+      const clash = spans.find(
+        (s) =>
+          !(canOverlapCurtain && (s.type === "curtain" || s.type === "window")) &&
+          Math.abs(along - s.pos) < halfW + s.halfW + 0.08
+      )
+      if (!clash) break
+      const dir = along >= clash.pos ? 1 : -1
+      along = clash.pos + dir * (halfW + clash.halfW + 0.12)
+    }
+
+    const maxAlong = Math.max(0, wallLen * 0.5 - halfW - 0.18)
+    along = Math.max(-maxAlong, Math.min(maxAlong, along))
+    spans.push({ pos: along, halfW, type: el.type })
+
+    // Drape curtains slightly inward in front of windows to prevent z-fighting
+    const wallInset = el.type === "curtain" ? 0.065 : el.type === "window" ? 0.014 : 0.02
     let x = 0
     let z = 0
     let rotY = 0
     if (wallSide === "west") {
-      x = -W * 0.5 + 0.02
-      z = ((el.box.y + el.box.height - 0.5) * usableD) * 0.75
-      z = Math.max(-D * 0.5 + dims.width * 0.5 + 0.2, Math.min(D * 0.5 - dims.width * 0.5 - 0.2, z))
+      x = -W * 0.5 + wallInset
+      z = along
       rotY = Math.PI / 2
     } else if (wallSide === "east") {
-      x = W * 0.5 - 0.02
-      z = ((el.box.y + el.box.height - 0.5) * usableD) * 0.75
-      z = Math.max(-D * 0.5 + dims.width * 0.5 + 0.2, Math.min(D * 0.5 - dims.width * 0.5 - 0.2, z))
+      x = W * 0.5 - wallInset
+      z = along
       rotY = -Math.PI / 2
     } else {
-      x = (cx - 0.5) * (W - 0.7)
-      x = Math.max(-W * 0.5 + dims.width * 0.5 + 0.2, Math.min(W * 0.5 - dims.width * 0.5 - 0.2, x))
-      z = -D * 0.5 + 0.02
+      x = along
+      z = -D * 0.5 + wallInset
       rotY = 0
     }
 
@@ -788,16 +1035,19 @@ export function reconstruct3DPlacements(
     })
   }
 
-  // 5. Ceiling Fixtures (Chandelier)
+  // 5. Ceiling Fixtures (Chandelier) — centered above focal hero and clearly visible in 1-point view
   for (const el of ceilingItems) {
     const cx = el.box.x + el.box.width * 0.5
     const base = DEFAULT_FURNITURE_DIMS.chandelier
+    const targetZ = primaryHero
+      ? Math.max(-D * 0.28, Math.min(-0.35, primaryHero.position.z * 0.72))
+      : -D * 0.2
     placed.push({
       element: el,
       position: {
-        x: Math.max(-W * 0.25, Math.min(W * 0.25, (cx - 0.5) * W * 0.5)),
+        x: Math.max(-W * 0.28, Math.min(W * 0.28, (cx - 0.5) * W * 0.55)),
         y: H - 0.01,
-        z: -0.15,
+        z: targetZ,
       },
       rotationY: 0,
       scale: 1,

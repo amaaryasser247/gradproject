@@ -16,6 +16,7 @@ interface WorkerDetection {
   rawLabel: string
   score: number
   box: { x: number; y: number; width: number; height: number }
+  maskSamples: Array<[number, number]>
 }
 
 interface WorkerResponse {
@@ -27,6 +28,7 @@ interface WorkerResponse {
   wallSamples?: Array<[number, number]>
   floorSamples?: Array<[number, number]>
   ceilingSamples?: Array<[number, number]>
+  backWallFloorY?: number
   message?: string
 }
 
@@ -35,6 +37,7 @@ interface WorkerDetectResult {
   wallSamples: Array<[number, number]>
   floorSamples: Array<[number, number]>
   ceilingSamples: Array<[number, number]>
+  backWallFloorY: number
 }
 
 const analysisCache = new Map<string, RoomPhotoAnalysis>()
@@ -246,6 +249,7 @@ function runWorkerDetection(
           wallSamples: msg.wallSamples ?? [],
           floorSamples: msg.floorSamples ?? [],
           ceilingSamples: msg.ceilingSamples ?? [],
+          backWallFloorY: msg.backWallFloorY ?? 0.62,
         })
       } else {
         reject(new Error(msg.message ?? "AI object detection failed"))
@@ -315,10 +319,59 @@ export function getCachedPhotoAnalysis(
   return analysisCache.get(imageUrl) ?? null
 }
 
+function sampleMaskPixelsColor(
+  pixels: Uint8ClampedArray,
+  w: number,
+  h: number,
+  samples: Array<[number, number]>,
+  fallbackBox: { x: number; y: number; width: number; height: number }
+): { primary: number; secondary: number } {
+  if (samples.length < 4) {
+    return sampleBoxColors(pixels, w, h, fallbackBox)
+  }
+
+  let rSum = 0
+  let gSum = 0
+  let bSum = 0
+  let rDark = 0
+  let gDark = 0
+  let bDark = 0
+  let darkCnt = 0
+
+  for (const [nx, ny] of samples) {
+    const px = Math.min(w - 1, Math.max(0, Math.floor(nx * w)))
+    const py = Math.min(h - 1, Math.max(0, Math.floor(ny * h)))
+    const idx = (py * w + px) * 4
+    const r = pixels[idx] ?? 185
+    const g = pixels[idx + 1] ?? 176
+    const b = pixels[idx + 2] ?? 166
+    rSum += r
+    gSum += g
+    bSum += b
+    if (0.299 * r + 0.587 * g + 0.114 * b < 145) {
+      rDark += r
+      gDark += g
+      bDark += b
+      darkCnt++
+    }
+  }
+
+  const pr = rSum / samples.length
+  const pg = gSum / samples.length
+  const pb = bSum / samples.length
+  const primary = rgbToHexNum(pr, pg, pb)
+  const secondary =
+    darkCnt > samples.length * 0.15
+      ? rgbToHexNum(rDark / darkCnt, gDark / darkCnt, bDark / darkCnt)
+      : rgbToHexNum(pr * 0.7, pg * 0.68, pb * 0.66)
+
+  return { primary, secondary }
+}
+
 /**
- * Runs real zero-shot AI vision detection (OWL-ViT) directly on the user's
- * uploaded 2D room photo, extracts the exact real color of every detected item,
- * and samples the photo's real wall, floor, and ceiling colors.
+ * Runs real interior AI segmentation (SegFormer-B2 ADE20K) directly on the
+ * user's uploaded 2D room photo, samples exact background-free colors from each
+ * object's pixel mask, and infers the wall/floor perspective junction.
  */
 export async function analyzeRoomPhotoWithAI(
   imageUrl: string,
@@ -335,10 +388,14 @@ export async function analyzeRoomPhotoWithAI(
   const fallbackFloor = sampleRegion(pixels, sampleW, sampleH, 0.76, 0.96)
   const fallbackCeil = sampleRegion(pixels, sampleW, sampleH, 0.0, 0.12)
 
-  const { detections, wallSamples, floorSamples, ceilingSamples } =
-    await runWorkerDetection(imageUrl, onProgress)
+  const {
+    detections,
+    wallSamples,
+    floorSamples,
+    ceilingSamples,
+    backWallFloorY,
+  } = await runWorkerDetection(imageUrl, onProgress)
 
-  // Sample exact wall, floor, and ceiling colors from SegFormer's true surface masks!
   const wallRgb = samplePointsColor(pixels, sampleW, sampleH, wallSamples, fallbackWall)
   const floorRgb = samplePointsColor(pixels, sampleW, sampleH, floorSamples, fallbackFloor)
   const ceilRgb = samplePointsColor(pixels, sampleW, sampleH, ceilingSamples, fallbackCeil)
@@ -349,7 +406,13 @@ export async function analyzeRoomPhotoWithAI(
   }
 
   const elements: DetectedRoomElement[] = detections.map((det, idx) => {
-    const colors = sampleBoxColors(pixels, sampleW, sampleH, det.box)
+    const colors = sampleMaskPixelsColor(
+      pixels,
+      sampleW,
+      sampleH,
+      det.maskSamples,
+      det.box
+    )
     return {
       id: `ai-${det.type}-${idx}`,
       type: det.type,
@@ -376,6 +439,7 @@ export async function analyzeRoomPhotoWithAI(
     isWarmMood: wallRgb.r >= wallRgb.b - 6,
     imageWidth: naturalW,
     imageHeight: naturalH,
+    backWallFloorY,
   }
 
   analysisCache.set(imageUrl, analysis)

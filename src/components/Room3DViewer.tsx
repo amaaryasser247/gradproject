@@ -223,10 +223,15 @@ export default function Room3DViewer({
   const selectedIdRef = useRef<string | null>(null)
   const hoveredIdRef = useRef<string | null>(null)
   const finishRef = useRef<RoomFinishSettings>(finish)
+  const detectedItemsRef = useRef<DetectedObjectItem[]>(detectedItems)
+
+  useEffect(() => {
+    detectedItemsRef.current = detectedItems
+  }, [detectedItems])
 
   const roomDims = useMemo(() => getRoomDimensions(roomType), [roomType])
 
-  // Run real zero-shot AI vision detection directly on the user's uploaded photo
+  // Run real AI interior segmentation ONCE per sourceImageUrl
   useEffect(() => {
     if (webglError || !sourceImageUrl) return
     let cancelled = false
@@ -235,7 +240,7 @@ export default function Room3DViewer({
       try {
         const result = await analyzeRoomPhotoWithAI(
           sourceImageUrl,
-          detectedItems,
+          detectedItemsRef.current,
           (info) => {
             if (cancelled) return
             if (typeof info.progress === "number") {
@@ -275,7 +280,7 @@ export default function Room3DViewer({
     return () => {
       cancelled = true
     }
-  }, [sourceImageUrl, detectedItems, webglError])
+  }, [sourceImageUrl, webglError])
 
   // Build the active list of elements strictly from real AI photo detections
   // (plus any extra items the user explicitly checked or added — ZERO fake templates!)
@@ -337,8 +342,15 @@ export default function Room3DViewer({
   ])
 
   const placedObjects = useMemo(
-    () => reconstruct3DPlacements(activeElements, roomDims),
-    [activeElements, roomDims]
+    () =>
+      reconstruct3DPlacements(activeElements, roomDims, {
+        imageAspect:
+          photoAnalysis && photoAnalysis.imageHeight > 0
+            ? photoAnalysis.imageWidth / photoAnalysis.imageHeight
+            : undefined,
+        backWallFloorY: photoAnalysis?.backWallFloorY,
+      }),
+    [activeElements, roomDims, photoAnalysis]
   )
 
   const selectedElement = useMemo(
@@ -570,7 +582,7 @@ export default function Room3DViewer({
     envScene.dispose()
     pmrem.dispose()
 
-    const camera = new THREE.PerspectiveCamera(52, w / h, 0.08, 45)
+    const camera = new THREE.PerspectiveCamera(56, w / h, 0.08, 45)
     cameraRef.current = camera
 
     const shell = buildDynamicRoomShell(roomDims, finishRef.current)
@@ -1124,10 +1136,10 @@ export default function Room3DViewer({
                   type="button"
                   onClick={() => applySelection(el.id)}
                   title={`${el.label} (${Math.round(el.confidence * 100)}%)`}
-                  className={`absolute border transition ${
+                  className={`group absolute border transition ${
                     selectedId === el.id
-                      ? "border-[#d97757] bg-[#d97757]/25 z-10"
-                      : "border-white/80 hover:border-[#d97757]"
+                      ? "border-[#d97757] bg-[#d97757]/25 z-20"
+                      : "border-white/75 hover:border-[#d97757] hover:bg-[#d97757]/15 hover:z-10"
                   }`}
                   style={{
                     left: `${el.box.x * 100}%`,
@@ -1136,7 +1148,13 @@ export default function Room3DViewer({
                     height: `${el.box.height * 100}%`,
                   }}
                 >
-                  <span className="absolute -top-3.5 left-0 bg-black/80 text-white text-[8px] font-semibold px-1 rounded-xs whitespace-nowrap">
+                  <span
+                    className={`pointer-events-none absolute -top-4 left-0 bg-black/85 text-white text-[9px] font-semibold px-1.5 py-0.5 rounded-xs whitespace-nowrap transition-opacity ${
+                      selectedId === el.id
+                        ? "opacity-100"
+                        : "opacity-0 group-hover:opacity-100"
+                    }`}
+                  >
                     {el.label}
                   </span>
                 </button>
