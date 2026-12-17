@@ -528,6 +528,26 @@ export interface ReconstructionCameraHint {
 }
 
 /**
+ * Computes the exact 3D world X coordinate at a given 3D depth `z` so that an
+ * object projects onto horizontal screen coordinate `u` (0..1) from the
+ * centered 1-point `inside` camera. Keeps North-wall beds/sofas/dressers
+ * aligned 1:1 with artwork/mirrors above them instead of drifting to center.
+ */
+function xAtDepthForScreenU(
+  u: number,
+  z: number,
+  room: RoomDimensions,
+  aspect: number
+): number {
+  const camZ = room.depth * 0.62
+  const depthT = Math.max(1.2, camZ - z)
+  const tanHalfY = Math.tan(THREE.MathUtils.degToRad(56 * 0.5))
+  const tanHalfX = tanHalfY * Math.max(1.2, Math.min(1.85, aspect))
+  const ndcX = u * 2 - 1
+  return depthT * ndcX * tanHalfX * 0.8
+}
+
+/**
  * Projectively unprojects a 2D floor contact point (u, v) using true 1/Z camera
  * perspective calibrated against the photo's segmented wall/floor horizon line
  * (backWallFloorY), so every 3D object lands on the exact same viewport line of
@@ -542,17 +562,13 @@ function unprojectFloorPoint(
 ): { x: number; z: number; depthT: number } {
   const camZ = room.depth * 0.62
   const tBack = camZ + room.depth * 0.5 // distance from camera to North back wall
-  const tanHalfY = Math.tan(THREE.MathUtils.degToRad(56 * 0.5))
-  const tanHalfX = tanHalfY * Math.max(1.15, Math.min(1.9, aspect))
-
   const horizonY = Math.max(0.28, backWallFloorY - 0.17)
   const k = tBack * Math.max(0.1, backWallFloorY - horizonY)
   const denom = Math.max(0.09, Math.max(backWallFloorY, v) - horizonY)
-  const depthT = Math.max(1.1, Math.min(tBack, k / denom))
+  const depthT = Math.max(1.2, Math.min(tBack, k / denom))
 
-  const ndcX = u * 2 - 1
-  const x = depthT * ndcX * tanHalfX * 0.78
   const z = camZ - depthT
+  const x = xAtDepthForScreenU(u, z, room, aspect)
   return { x, z, depthT }
 }
 
@@ -695,30 +711,8 @@ export function reconstruct3DPlacements(
     return b.box.width * b.box.height - a.box.width * a.box.height
   })
 
-  // 1. Floor Rugs
-  for (const el of rugs) {
-    const base = DEFAULT_FURNITURE_DIMS.rug
-    const cx = el.box.x + el.box.width * 0.5
-    const cy = el.box.y + el.box.height * 0.65
-    const proj = unprojectFloorPoint(cx, cy, room, aspect, backWallFloorY)
-    const scale = Math.max(0.8, Math.min(1.32, el.box.width / 0.52))
-    const dims = {
-      width: base.width * scale,
-      depth: base.depth * scale,
-      height: base.height,
-    }
-    const clamped = clampFloorPosition(proj.x, proj.z, dims, 0, room)
-    placed.push({
-      element: el,
-      position: { x: clamped.x, y: 0.004, z: clamped.z },
-      rotationY: 0,
-      scale: 1,
-      dimensions: dims,
-      placement: "rug",
-    })
-  }
-
-  // 2. Floor Furniture (Bed, Wardrobe, Sofa, Tables, Nightstands, Chairs, Plants...)
+  // 1. Floor Furniture FIRST (Bed, Wardrobe, Sofa, Tables, Nightstands, Chairs, Plants...)
+  // Placing hero furniture before rugs lets partially occluded rugs anchor cleanly under beds/sofas.
   const placedFloorMap = new Map<string, Placed3DObject>()
   let placedBed: Placed3DObject | null = null
   let primaryHero: Placed3DObject | null = null
@@ -726,22 +720,40 @@ export function reconstruct3DPlacements(
   for (const el of floorItems) {
     const base = DEFAULT_FURNITURE_DIMS[el.type]
     const cx = el.box.x + el.box.width * 0.5
+    const rightEdge = el.box.x + el.box.width
     const bottomY = el.box.y + el.box.height
     const proj = unprojectFloorPoint(cx, bottomY, room, aspect, backWallFloorY)
 
-    const refBoxW =
-      el.type === "bed" || el.type === "sofa"
-        ? 0.42
-        : el.type === "wardrobe" || el.type === "dining_table" || el.type === "tv_stand"
-          ? 0.34
-          : el.type === "nightstand" || el.type === "plant" || el.type === "stool"
-            ? 0.14
-            : 0.24
-    const sizeFactor = Math.max(0.84, Math.min(1.22, el.box.width / refBoxW))
-    const dims = {
-      width: base.width * sizeFactor,
-      depth: base.depth * Math.min(1.12, Math.max(0.88, sizeFactor)),
-      height: base.height,
+    const isSideWallWest =
+      el.type !== "bed" && (cx < 0.25 || (el.box.x < 0.06 && cx < 0.36))
+    const isSideWallEast =
+      el.type !== "bed" && (cx > 0.75 || (rightEdge > 0.94 && cx > 0.64))
+
+    let dims = { ...base }
+    if (el.type === "wardrobe") {
+      const spanLimit = isSideWallWest || isSideWallEast ? D - 0.85 : W - 0.9
+      const wScale = Math.max(0.95, Math.min(1.9, el.box.width / 0.23))
+      const hScale = Math.max(0.95, Math.min(1.22, el.box.height / 0.68))
+      dims = {
+        width: Math.min(spanLimit, base.width * wScale),
+        depth: base.depth,
+        height: Math.min(H - 0.2, base.height * hScale),
+      }
+    } else {
+      const refBoxW =
+        el.type === "bed" || el.type === "sofa"
+          ? 0.44
+          : el.type === "dining_table" || el.type === "tv_stand"
+            ? 0.34
+            : el.type === "nightstand" || el.type === "plant" || el.type === "stool"
+              ? 0.14
+              : 0.24
+      const sizeFactor = Math.max(0.84, Math.min(1.22, el.box.width / refBoxW))
+      dims = {
+        width: base.width * sizeFactor,
+        depth: base.depth * Math.min(1.12, Math.max(0.88, sizeFactor)),
+        height: base.height,
+      }
     }
 
     let x = proj.x
@@ -768,13 +780,22 @@ export function reconstruct3DPlacements(
           side * (placedBed.dimensions.width * 0.5 + dims.width * 0.5 + 0.14)
       }
     } else if (WALL_BACKED_TYPES.has(el.type)) {
-      if (cx < 0.22 && el.type !== "bed") {
+      if (isSideWallWest) {
         rotY = Math.PI / 2 // West wall -> face East
         x = -W * 0.5 + dims.depth * 0.5 + 0.08
+        // Distribute along West wall based on box depth & keep large wardrobes nicely framed
+        z =
+          el.type === "wardrobe" && dims.width > 2.0
+            ? Math.max(-D * 0.14, Math.min(D * 0.14, (bottomY - 0.78) * D * 0.6))
+            : Math.max(-D * 0.35, Math.min(D * 0.28, proj.z))
         isWallBacked = true
-      } else if (cx > 0.78 && el.type !== "bed") {
+      } else if (isSideWallEast) {
         rotY = -Math.PI / 2 // East wall -> face West
         x = W * 0.5 - dims.depth * 0.5 - 0.08
+        z =
+          el.type === "wardrobe" && dims.width > 2.0
+            ? Math.max(-D * 0.14, Math.min(D * 0.14, (bottomY - 0.78) * D * 0.6))
+            : Math.max(-D * 0.35, Math.min(D * 0.28, proj.z))
         isWallBacked = true
       } else if (
         el.type === "bed" ||
@@ -784,6 +805,15 @@ export function reconstruct3DPlacements(
       ) {
         rotY = 0 // North back wall -> face South
         z = -D * 0.5 + dims.depth * 0.5 + 0.08
+        // Recompute X using the wall-snapped Z depth so off-center beds/sofas align 1:1 with photo!
+        x = xAtDepthForScreenU(cx, z, room, aspect)
+        // If there is a nightstand on one side of a bed, leave comfortable room for it near the side wall
+        if (el.type === "bed") {
+          const maxBedX = W * 0.5 - dims.width * 0.5 - 0.72
+          if (maxBedX > 0.2) {
+            x = Math.max(-maxBedX, Math.min(maxBedX, x))
+          }
+        }
         isWallBacked = true
       } else if (bottomY > 0.88) {
         rotY = Math.PI
@@ -829,6 +859,46 @@ export function reconstruct3DPlacements(
     if (!primaryHero && (el.type === "bed" || el.type === "sofa" || el.type === "dining_table")) {
       primaryHero = obj
     }
+  }
+
+  // 2. Floor Rugs — anchor cleanly beneath hero Bed/Sofa when partially occluded in 2D
+  for (const el of rugs) {
+    const base = DEFAULT_FURNITURE_DIMS.rug
+    const cx = el.box.x + el.box.width * 0.5
+    const cy = el.box.y + el.box.height * 0.65
+    const proj = unprojectFloorPoint(cx, cy, room, aspect, backWallFloorY)
+    const scale = Math.max(0.85, Math.min(1.38, el.box.width / 0.48))
+    const dims = {
+      width: base.width * scale,
+      depth: base.depth * scale,
+      height: base.height,
+    }
+    let rx = proj.x
+    let rz = proj.z
+
+    if (primaryHero) {
+      const hb = primaryHero.element.box
+      const rugTouchesHero =
+        el.box.x <= hb.x + hb.width + 0.15 &&
+        el.box.x + el.box.width >= hb.x - 0.15 &&
+        el.box.y <= hb.y + hb.height + 0.15
+      if (rugTouchesHero) {
+        dims.width = Math.max(dims.width, primaryHero.dimensions.width + 0.95)
+        dims.depth = Math.max(dims.depth, primaryHero.dimensions.depth * 0.95)
+        rx = primaryHero.position.x
+        rz = primaryHero.position.z + primaryHero.dimensions.depth * 0.28
+      }
+    }
+
+    const clamped = clampFloorPosition(rx, rz, dims, 0, room)
+    placed.push({
+      element: el,
+      position: { x: clamped.x, y: 0.004, z: clamped.z },
+      rotationY: 0,
+      scale: 1,
+      dimensions: dims,
+      placement: "rug",
+    })
   }
 
   // 3. Tabletop Objects (Vase, Table Lamp) — snap cleanly ON TOP of matching host surfaces
@@ -960,31 +1030,64 @@ export function reconstruct3DPlacements(
       cx < 0.24 ? "west" : cx > 0.76 ? "east" : "north"
     const wallLen = wallSide === "north" ? W : D
 
-    const scaleW = Math.max(0.75, Math.min(1.3, el.box.width / 0.25))
+    const scaleW = Math.max(0.78, Math.min(1.55, el.box.width / 0.22))
+    const scaleH = Math.max(0.82, Math.min(1.55, el.box.height / 0.24))
+    const mirrorSize =
+      el.type === "mirror"
+        ? Math.max(0.85, Math.min(1.55, Math.max(scaleW, scaleH)))
+        : 1
     const dims = {
-      width: Math.min(wallLen - 0.6, base.width * scaleW),
+      width: Math.min(
+        wallLen - 0.6,
+        el.type === "mirror" ? base.width * mirrorSize : base.width * scaleW
+      ),
       depth: base.depth,
       height:
         el.type === "curtain"
           ? H - 0.14
           : el.type === "door"
             ? Math.min(H - 0.2, base.height)
-            : base.height,
+            : el.type === "mirror"
+              ? Math.min(H - 1.0, base.height * mirrorSize)
+              : el.type === "painting"
+                ? Math.min(H - 1.1, base.height * scaleH)
+                : base.height,
     }
 
     const baseY =
       el.type === "door" || el.type === "curtain"
         ? 0
         : Math.max(
-            0.78,
-            Math.min(H - dims.height - 0.2, (1 - cy) * H - dims.height * 0.42)
+            0.92,
+            Math.min(H - dims.height - 0.22, (1 - cy) * H - dims.height * 0.42)
           )
 
-    // Initial coordinate along the chosen wall
+    // Initial coordinate along the chosen wall using exact North-wall camera projection
     let along =
       wallSide === "north"
-        ? (cx - 0.5) * (W - 0.7)
+        ? xAtDepthForScreenU(cx, -D * 0.5 + 0.02, room, aspect)
         : (el.box.y + el.box.height - 0.55) * (D - 0.8) * 0.85
+
+    // Architectural alignment: Mirror or Wall Art hanging directly above a North-wall Bed/Sofa
+    if (
+      wallSide === "north" &&
+      (el.type === "mirror" || el.type === "painting") &&
+      primaryHero &&
+      primaryHero.rotationY === 0
+    ) {
+      const hb = primaryHero.element.box
+      const aboveHero =
+        cx >= hb.x - 0.06 &&
+        cx <= hb.x + hb.width + 0.06 &&
+        el.box.y + el.box.height <= hb.y + hb.height * 0.45
+      if (aboveHero) {
+        const relOffset =
+          ((cx - (hb.x + hb.width * 0.5)) / Math.max(0.15, hb.width)) *
+          primaryHero.dimensions.width *
+          0.45
+        along = primaryHero.position.x + relOffset
+      }
+    }
 
     // Prevent two solid wall items (e.g. paintings/mirrors/doors) from overlapping on the same wall
     const halfW = dims.width * 0.5

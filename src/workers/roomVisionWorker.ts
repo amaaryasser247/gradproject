@@ -44,8 +44,9 @@ interface WorkerScopeLike {
 }
 
 const scope = globalThis as unknown as WorkerScopeLike
-// SegFormer-B1 ADE20K: fast ~14.5MB quantized model across 150 interior classes
-const MODEL_ID = "Xenova/segformer-b1-finetuned-ade-512-512"
+// SegFormer-B2 ADE20K (~27.6MB quantized): significantly higher interior accuracy
+// for wardrobes, nightstands, beds, sofas, mirrors, lamps & decor across 150 classes
+const MODEL_ID = "Xenova/segformer-b2-finetuned-ade-512-512"
 
 let segPromise: Promise<SegmentationPipelineFn> | null = null
 
@@ -114,16 +115,20 @@ function mapAdeLabel(
   rawLabel: string,
   boxW: number,
   boxH: number,
-  boxY: number
+  boxY: number,
+  area: number,
+  sceneContext: { hasBed: boolean; hasSofa: boolean }
 ): FurnitureType | null {
   const s = rawLabel.trim().toLowerCase()
   if (s === "bed") return "bed"
   if (s === "wardrobe") return "wardrobe"
   if (s === "cabinet") {
-    if (boxH > 0.34) return "wardrobe"
+    if (boxH > 0.36) return "wardrobe"
+    if (sceneContext.hasBed && boxW < 0.24 && boxH < 0.28) return "nightstand"
     return "dresser"
   }
   if (s === "chest of drawers" || s === "buffet" || s === "counter") {
+    if (sceneContext.hasBed && boxW < 0.24 && boxH < 0.28) return "nightstand"
     return "dresser"
   }
   if (s === "sofa") return "sofa"
@@ -133,7 +138,14 @@ function mapAdeLabel(
   if (s === "coffee table") return "coffee_table"
   if (s === "desk") return "desk"
   if (s === "table") {
-    if (boxW < 0.22) return "nightstand"
+    if (sceneContext.hasBed) {
+      if (boxW < 0.25) return "nightstand"
+      return boxH > 0.22 ? "dresser" : "desk"
+    }
+    if (boxW < 0.2) return "nightstand"
+    if (sceneContext.hasSofa && boxH < 0.28 && boxY + boxH > 0.56) {
+      return "coffee_table"
+    }
     if (boxH < 0.22) return "coffee_table"
     return "dining_table"
   }
@@ -142,8 +154,18 @@ function mapAdeLabel(
     return "tv"
   }
   if (s === "chandelier") return "chandelier"
-  if (s === "lamp" || s === "sconce" || s === "light") {
-    // Any fixture hanging near the top of the frame -> ceiling chandelier / pendant
+  if (s === "light") {
+    // Only treat real hanging ceiling fixtures as chandeliers — ignore recessed LEDs & floor/bed glow
+    if (boxY < 0.24 && boxY + boxH < 0.52 && area >= 0.0085) {
+      return "chandelier"
+    }
+    return null
+  }
+  if (s === "sconce") {
+    if (boxY < 0.2 && boxY + boxH < 0.48 && area >= 0.008) return "chandelier"
+    return null
+  }
+  if (s === "lamp") {
     if (
       (boxY < 0.22 && boxY + boxH < 0.56) ||
       (boxY < 0.06 && boxY + boxH < 0.62)
@@ -325,41 +347,100 @@ function sampleSurfaceMask(mask: RawSegItem["mask"]): {
   samples: Array<[number, number]>
   minY: number
   maxY: number
+  centerMaxY: number
+  topPercentileY: number
 } {
   const { data, width: mw, height: mh } = mask
   const samples: Array<[number, number]> = []
+  const ys: number[] = []
   const stepX = Math.max(1, Math.floor(mw / 28))
   const stepY = Math.max(1, Math.floor(mh / 28))
   let minY = 1
   let maxY = 0
+  let centerMaxY = 0
   for (let y = 0; y < mh; y += stepY) {
     for (let x = 0; x < mw; x += stepX) {
       if ((data[y * mw + x] ?? 0) > 127) {
+        const nx = x / mw
         const ny = y / mh
-        samples.push([x / mw, ny])
+        samples.push([nx, ny])
+        ys.push(ny)
         if (ny < minY) minY = ny
         if (ny > maxY) maxY = ny
+        if (nx >= 0.22 && nx <= 0.78 && ny > centerMaxY) {
+          centerMaxY = ny
+        }
       }
     }
   }
-  return { samples, minY, maxY }
+  ys.sort((a, b) => a - b)
+  const topPercentileY =
+    ys.length > 0 ? (ys[Math.floor(ys.length * 0.08)] ?? minY) : minY
+  return {
+    samples,
+    minY,
+    maxY,
+    centerMaxY: centerMaxY > 0 ? centerMaxY : maxY,
+    topPercentileY,
+  }
 }
 
-const SMALL_LABELS = new Set([
+function boxIntersectionArea(
+  a: { x: number; y: number; width: number; height: number },
+  b: { x: number; y: number; width: number; height: number }
+): number {
+  const x1 = Math.max(a.x, b.x)
+  const y1 = Math.max(a.y, b.y)
+  const x2 = Math.min(a.x + a.width, b.x + b.width)
+  const y2 = Math.min(a.y + a.height, b.y + b.height)
+  if (x2 <= x1 || y2 <= y1) return 0
+  return (x2 - x1) * (y2 - y1)
+}
+
+const COMPACT_LABELS = new Set([
   "vase",
   "lamp",
-  "sconce",
-  "light",
   "pot",
   "flower",
+  "table",
+  "cabinet",
+  "chest of drawers",
+  "chandelier",
+])
+
+const MEDIUM_SMALL_LABELS = new Set([
   "mirror",
   "painting",
   "poster",
-  "chandelier",
   "stool",
+  "ottoman",
+  "light",
+  "sconce",
 ])
 
-const MERGE_SINGLE_CLASSES = new Set(["bed", "rug", "sofa", "wardrobe", "desk"])
+const MERGE_LARGE_CLASSES = new Set([
+  "bed",
+  "rug",
+  "sofa",
+  "wardrobe",
+  "desk",
+  "windowpane",
+])
+
+const MUTUALLY_EXCLUSIVE_GROUPS: Array<Set<FurnitureType>> = [
+  new Set(["bed", "sofa"]),
+  new Set(["wardrobe", "dresser", "bookshelf"]),
+  new Set(["armchair", "chair"]),
+  new Set(["desk", "dining_table", "coffee_table"]),
+]
+
+function areExclusiveFloorTypes(a: FurnitureType, b: FurnitureType): boolean {
+  if (a === b) return true
+  for (const grp of MUTUALLY_EXCLUSIVE_GROUPS) {
+    if (grp.has(a) && grp.has(b)) return true
+  }
+  return false
+}
 
 scope.addEventListener("message", (event) => {
   const msg = event.data
@@ -378,25 +459,41 @@ scope.addEventListener("message", (event) => {
       })
 
       const segments = await segmenter(imageUrl)
+      const segList = Array.isArray(segments) ? segments : []
+
+      // Pre-scan room context so ambiguous "table" / "cabinet" labels classify accurately
+      const sceneContext = {
+        hasBed: segList.some((s) => s.label.trim().toLowerCase() === "bed"),
+        hasSofa: segList.some((s) => s.label.trim().toLowerCase() === "sofa"),
+      }
+
       const detections: SegDetection[] = []
       let wallSamples: Array<[number, number]> = []
       let floorSamples: Array<[number, number]> = []
       let ceilingSamples: Array<[number, number]> = []
-      let wallMaxY = 0.62
-      let floorMinY = 0.62
+      let wallCenterMaxY = 0.64
+      let floorTopY = 0.64
+      let hasFloor = false
+      let hasWall = false
 
-      for (const seg of Array.isArray(segments) ? segments : []) {
+      for (const seg of segList) {
         const lbl = seg.label.trim().toLowerCase()
         if (lbl === "wall") {
           const info = sampleSurfaceMask(seg.mask)
           wallSamples = info.samples
-          if (info.samples.length > 4) wallMaxY = info.maxY
+          if (info.samples.length > 4) {
+            wallCenterMaxY = info.centerMaxY
+            hasWall = true
+          }
           continue
         }
         if (lbl === "floor") {
           const info = sampleSurfaceMask(seg.mask)
           floorSamples = info.samples
-          if (info.samples.length > 4) floorMinY = info.minY
+          if (info.samples.length > 4) {
+            floorTopY = info.topPercentileY
+            hasFloor = true
+          }
           continue
         }
         if (lbl === "ceiling") {
@@ -404,7 +501,11 @@ scope.addEventListener("message", (event) => {
           continue
         }
 
-        const minArea = SMALL_LABELS.has(lbl) ? 0.002 : 0.0075
+        const minArea = COMPACT_LABELS.has(lbl)
+          ? 0.0028
+          : MEDIUM_SMALL_LABELS.has(lbl)
+            ? 0.0042
+            : 0.0075
         let comps = extractComponentsFromMask(seg.mask, minArea)
         if (comps.length === 0) continue
 
@@ -435,11 +536,18 @@ scope.addEventListener("message", (event) => {
 
         comps = mergeNearbyComponents(
           comps,
-          MERGE_SINGLE_CLASSES.has(lbl) ? 0.065 : 0.028
+          MERGE_LARGE_CLASSES.has(lbl) ? 0.07 : 0.03
         )
 
         for (const c of comps) {
-          const fType = mapAdeLabel(lbl, c.width, c.height, c.y)
+          const fType = mapAdeLabel(
+            lbl,
+            c.width,
+            c.height,
+            c.y,
+            c.area,
+            sceneContext
+          )
           if (!fType) continue
           if (c.width > 0.94 && c.height > 0.94) continue
 
@@ -453,25 +561,105 @@ scope.addEventListener("message", (event) => {
         }
       }
 
-      // Compute exact back-wall/floor junction Y from wall & floor segmentation masks
-      const backWallFloorY = Math.max(
-        0.46,
-        Math.min(0.76, (wallMaxY + floorMinY) * 0.5)
-      )
+      // Compute exact back-wall/floor junction Y using central wall bottom & floor top
+      const rawBackY =
+        hasFloor && hasWall
+          ? floorTopY * 0.65 + wallCenterMaxY * 0.35
+          : hasFloor
+            ? floorTopY
+            : wallCenterMaxY
+      const backWallFloorY = Math.max(0.46, Math.min(0.8, rawBackY))
 
-      // Clean bedroom noise: remove tiny sofa slivers misclassified on bed edges
-      const hasBed = detections.some((d) => d.type === "bed")
-      const refined = detections.filter((d) => {
-        if (hasBed && d.type === "sofa" && d.box.width * d.box.height < 0.055) {
-          return false
+      // Upgrade cabinet/dresser sitting right below a detected TV into tv_stand
+      const tvs = detections.filter((d) => d.type === "tv")
+      if (tvs.length > 0) {
+        for (const d of detections) {
+          if (d.type !== "dresser" && d.type !== "desk") continue
+          const dCx = d.box.x + d.box.width * 0.5
+          const matchesTv = tvs.some((tv) => {
+            const tvCx = tv.box.x + tv.box.width * 0.5
+            return (
+              Math.abs(dCx - tvCx) < 0.22 &&
+              d.box.y >= tv.box.y + tv.box.height - 0.12
+            )
+          })
+          if (matchesTv) d.type = "tv_stand"
         }
+      }
+
+      const wardrobes = detections.filter((d) => d.type === "wardrobe")
+      const beds = detections.filter((d) => d.type === "bed")
+
+      // 1) Filter reflections & door panels inside wardrobes, plus phantom bedroom noise
+      let refined = detections.filter((d) => {
+        const dArea = Math.max(0.0001, d.box.width * d.box.height)
+
+        // Drop mirrors/windows/doors/paintings that sit inside a mirrored sliding wardrobe
+        if (
+          d.type === "mirror" ||
+          d.type === "window" ||
+          d.type === "door" ||
+          d.type === "painting" ||
+          d.type === "tv"
+        ) {
+          const insideWardrobe = wardrobes.some((w) => {
+            const inter = boxIntersectionArea(d.box, w.box)
+            return inter / dArea >= 0.58
+          })
+          if (insideWardrobe) return false
+        }
+
+        // Drop tiny sofa/chair slivers overlapping a bed
+        if (
+          beds.length > 0 &&
+          (d.type === "sofa" || d.type === "chair" || d.type === "armchair")
+        ) {
+          const insideBed = beds.some(
+            (b) => boxIntersectionArea(d.box, b.box) / dArea >= 0.55
+          )
+          if (insideBed) return false
+          if (d.type === "sofa" && dArea < 0.06) return false
+        }
+
         return true
       })
 
+      // 2) Sort largest area first and apply cross-class floor NMS + single-chandelier dedupe
       refined.sort(
         (a, b) =>
           b.box.width * b.box.height - a.box.width * a.box.height
       )
+
+      const deduped: SegDetection[] = []
+      for (const cand of refined) {
+        const candArea = Math.max(0.0001, cand.box.width * cand.box.height)
+        const candCx = cand.box.x + cand.box.width * 0.5
+
+        // At most 1 chandelier unless a second large fixture is far away horizontally
+        if (cand.type === "chandelier") {
+          const dupChand = deduped.some(
+            (k) =>
+              k.type === "chandelier" &&
+              Math.abs(candCx - (k.box.x + k.box.width * 0.5)) < 0.35
+          )
+          if (dupChand) continue
+        }
+
+        // Cross-class overlap suppression for mutually exclusive floor furniture
+        const overlapped = deduped.some((kept) => {
+          if (!areExclusiveFloorTypes(cand.type, kept.type)) return false
+          const inter = boxIntersectionArea(cand.box, kept.box)
+          const minArea = Math.min(
+            candArea,
+            Math.max(0.0001, kept.box.width * kept.box.height)
+          )
+          return inter / minArea > 0.58
+        })
+        if (overlapped) continue
+
+        deduped.push(cand)
+      }
+      refined = deduped
 
       scope.postMessage({
         type: "result",

@@ -282,8 +282,8 @@ function buildWardrobe(
   // Top architectural cornice
   addRounded(g, w + 0.04, 0.05, d + 0.04, 0, h - 0.025, 0, trimMat, 0.012)
 
-  // 2 or 3 recessed panel doors + long vertical brushed-brass handles
-  const doorCount = w >= 1.4 ? 3 : 2
+  // 2, 3, or 4 architectural panel doors (wide modern wardrobes get sleek tinted glass center panels)
+  const doorCount = w >= 2.15 ? 4 : w >= 1.4 ? 3 : 2
   const doorW = (w - 0.06) / doorCount
   const doorMat = new THREE.MeshStandardMaterial({
     color: adjustHex(colorHex, 10),
@@ -291,9 +291,16 @@ function buildWardrobe(
     metalness: 0.04,
     envMapIntensity: 0.82,
   })
+  const glassDoorMat = new THREE.MeshStandardMaterial({
+    color: adjustHex(colorHex, -42),
+    roughness: 0.12,
+    metalness: 0.65,
+    envMapIntensity: 1.45,
+  })
 
   for (let i = 0; i < doorCount; i++) {
     const dx = -w * 0.5 + 0.03 + doorW * (i + 0.5)
+    const isMirrorPanel = doorCount === 4 && i >= 2
     addRounded(
       g,
       doorW - 0.018,
@@ -302,7 +309,7 @@ function buildWardrobe(
       dx,
       bodyY,
       d * 0.5 + 0.01,
-      doorMat,
+      isMirrorPanel ? glassDoorMat : doorMat,
       0.008
     )
     // Subtle inner molding frame on each door

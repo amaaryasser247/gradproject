@@ -1,5 +1,7 @@
 const memoryCache = new Map<string, string>()
 const STORAGE_PREFIX = "casamood_room_photo_"
+const LRU_INDEX_KEY = "casamood_room_photo_lru"
+const MAX_PERSISTED_PHOTOS = 5
 const MAX_WIDTH = 1024
 const JPEG_QUALITY = 0.82
 
@@ -57,10 +59,29 @@ export async function cacheProjectPhoto(
   if (!dataUrl) return
 
   memoryCache.set(projectId, dataUrl)
+  const key = `${STORAGE_PREFIX}${projectId}`
   try {
-    sessionStorage.setItem(`${STORAGE_PREFIX}${projectId}`, dataUrl)
+    sessionStorage.setItem(key, dataUrl)
   } catch {
     // sessionStorage quota exceeded or unavailable; memoryCache still works
+  }
+
+  // Also persist in localStorage (LRU of last 5 photos) so refresh / reopening keeps CORS-free image
+  try {
+    const rawIdx = localStorage.getItem(LRU_INDEX_KEY)
+    const parsed: unknown = rawIdx ? JSON.parse(rawIdx) : []
+    const ids = Array.isArray(parsed)
+      ? parsed.filter((x): x is string => typeof x === "string" && x !== projectId)
+      : []
+    ids.unshift(projectId)
+    while (ids.length > MAX_PERSISTED_PHOTOS) {
+      const evicted = ids.pop()
+      if (evicted) localStorage.removeItem(`${STORAGE_PREFIX}${evicted}`)
+    }
+    localStorage.setItem(key, dataUrl)
+    localStorage.setItem(LRU_INDEX_KEY, JSON.stringify(ids))
+  } catch {
+    // ignore localStorage quota errors
   }
 }
 
@@ -71,8 +92,9 @@ export function getCachedProjectPhoto(
   const mem = memoryCache.get(projectId)
   if (mem) return mem
 
+  const key = `${STORAGE_PREFIX}${projectId}`
   try {
-    const stored = sessionStorage.getItem(`${STORAGE_PREFIX}${projectId}`)
+    const stored = sessionStorage.getItem(key) ?? localStorage.getItem(key)
     if (stored) {
       memoryCache.set(projectId, stored)
       return stored

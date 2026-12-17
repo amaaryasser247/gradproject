@@ -224,10 +224,15 @@ export default function Room3DViewer({
   const hoveredIdRef = useRef<string | null>(null)
   const finishRef = useRef<RoomFinishSettings>(finish)
   const detectedItemsRef = useRef<DetectedObjectItem[]>(detectedItems)
+  const isScanningRef = useRef<boolean>(scanStatus === "scanning")
 
   useEffect(() => {
     detectedItemsRef.current = detectedItems
   }, [detectedItems])
+
+  useEffect(() => {
+    isScanningRef.current = scanStatus === "scanning"
+  }, [scanStatus])
 
   const roomDims = useMemo(() => getRoomDimensions(roomType), [roomType])
 
@@ -832,8 +837,15 @@ export default function Room3DViewer({
     ro.observe(mount)
 
     let rafId = 0
+    let renderedInitial = false
     const animate = () => {
       rafId = window.requestAnimationFrame(animate)
+
+      // Yield CPU/GPU to the AI Vision Web Worker while scanning overlay is active
+      if (isScanningRef.current && renderedInitial) {
+        return
+      }
+      renderedInitial = true
 
       const goal = cameraGoalRef.current
       if (goal) {
