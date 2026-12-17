@@ -124,11 +124,11 @@ function mapAdeLabel(
   if (s === "wardrobe") return "wardrobe"
   if (s === "cabinet") {
     if (boxH > 0.36) return "wardrobe"
-    if (sceneContext.hasBed && boxW < 0.24 && boxH < 0.28) return "nightstand"
+    if (sceneContext.hasBed && boxW < 0.165 && boxH < 0.25) return "nightstand"
     return "dresser"
   }
   if (s === "chest of drawers" || s === "buffet" || s === "counter") {
-    if (sceneContext.hasBed && boxW < 0.24 && boxH < 0.28) return "nightstand"
+    if (sceneContext.hasBed && boxW < 0.15 && boxH < 0.22) return "nightstand"
     return "dresser"
   }
   if (s === "sofa") return "sofa"
@@ -139,10 +139,10 @@ function mapAdeLabel(
   if (s === "desk") return "desk"
   if (s === "table") {
     if (sceneContext.hasBed) {
-      if (boxW < 0.25) return "nightstand"
+      if (boxW < 0.175) return "nightstand"
       return boxH > 0.22 ? "dresser" : "desk"
     }
-    if (boxW < 0.2) return "nightstand"
+    if (boxW < 0.18) return "nightstand"
     if (sceneContext.hasSofa && boxH < 0.28 && boxY + boxH > 0.56) {
       return "coffee_table"
     }
@@ -167,8 +167,8 @@ function mapAdeLabel(
   }
   if (s === "lamp") {
     if (
-      (boxY < 0.22 && boxY + boxH < 0.56) ||
-      (boxY < 0.06 && boxY + boxH < 0.62)
+      (boxY < 0.28 && boxY + boxH < 0.56) ||
+      (boxY < 0.08 && boxY + boxH < 0.62)
     ) {
       return "chandelier"
     }
@@ -501,11 +501,14 @@ scope.addEventListener("message", (event) => {
           continue
         }
 
-        const minArea = COMPACT_LABELS.has(lbl)
-          ? 0.0028
-          : MEDIUM_SMALL_LABELS.has(lbl)
-            ? 0.0042
-            : 0.0075
+        const isFineLight = lbl === "lamp" || lbl === "chandelier"
+        const minArea = isFineLight
+          ? 0.00016
+          : COMPACT_LABELS.has(lbl)
+            ? 0.0028
+            : MEDIUM_SMALL_LABELS.has(lbl)
+              ? 0.0042
+              : 0.0075
         let comps = extractComponentsFromMask(seg.mask, minArea)
         if (comps.length === 0) continue
 
@@ -534,10 +537,23 @@ scope.addEventListener("message", (event) => {
           continue
         }
 
-        comps = mergeNearbyComponents(
-          comps,
-          MERGE_LARGE_CLASSES.has(lbl) ? 0.07 : 0.03
-        )
+        if (isFineLight) {
+          // Cluster multi-bulb ceiling chandeliers generously while keeping bedside lamps distinct
+          const upper = comps.filter((c) => c.y < 0.36 && c.y + c.height < 0.54)
+          const lower = comps.filter((c) => !(c.y < 0.36 && c.y + c.height < 0.54))
+          const mergedUpper = mergeNearbyComponents(upper, 0.2).filter(
+            (c) => c.area >= 0.0004 || c.width >= 0.08
+          )
+          const mergedLower = mergeNearbyComponents(lower, 0.045).filter(
+            (c) => c.area >= 0.0012
+          )
+          comps = [...mergedUpper, ...mergedLower]
+        } else {
+          comps = mergeNearbyComponents(
+            comps,
+            MERGE_LARGE_CLASSES.has(lbl) ? 0.07 : 0.03
+          )
+        }
 
         for (const c of comps) {
           const fType = mapAdeLabel(
@@ -594,17 +610,20 @@ scope.addEventListener("message", (event) => {
       let refined = detections.filter((d) => {
         const dArea = Math.max(0.0001, d.box.width * d.box.height)
 
-        // Drop mirrors/windows/doors/paintings that sit inside a mirrored sliding wardrobe
+        // Drop mirrors/windows/doors/paintings/lamps reflected inside a mirrored sliding wardrobe
         if (
           d.type === "mirror" ||
           d.type === "window" ||
           d.type === "door" ||
           d.type === "painting" ||
-          d.type === "tv"
+          d.type === "tv" ||
+          d.type === "lamp" ||
+          d.type === "floor_lamp" ||
+          d.type === "chandelier"
         ) {
           const insideWardrobe = wardrobes.some((w) => {
             const inter = boxIntersectionArea(d.box, w.box)
-            return inter / dArea >= 0.58
+            return inter / dArea >= 0.55
           })
           if (insideWardrobe) return false
         }

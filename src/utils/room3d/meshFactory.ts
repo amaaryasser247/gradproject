@@ -282,17 +282,17 @@ function buildWardrobe(
   // Top architectural cornice
   addRounded(g, w + 0.04, 0.05, d + 0.04, 0, h - 0.025, 0, trimMat, 0.012)
 
-  // 2, 3, or 4 architectural panel doors (wide modern wardrobes get sleek tinted glass center panels)
+  // 2, 3, or 4 architectural panel doors (wide modern wardrobes get sleek tinted glass center/side panels)
   const doorCount = w >= 2.15 ? 4 : w >= 1.4 ? 3 : 2
   const doorW = (w - 0.06) / doorCount
   const doorMat = new THREE.MeshStandardMaterial({
-    color: adjustHex(colorHex, 10),
+    color: adjustHex(colorHex, 26),
     roughness: 0.45,
     metalness: 0.04,
     envMapIntensity: 0.82,
   })
   const glassDoorMat = new THREE.MeshStandardMaterial({
-    color: adjustHex(colorHex, -42),
+    color: adjustHex(colorHex, -46),
     roughness: 0.12,
     metalness: 0.65,
     envMapIntensity: 1.45,

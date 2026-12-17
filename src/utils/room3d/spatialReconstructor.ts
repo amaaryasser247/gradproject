@@ -605,7 +605,8 @@ function resolveFloorOverlap(
   cx2d: number,
   room: RoomDimensions,
   occupied: OccupiedBox[],
-  gap = 0.08
+  gap = 0.08,
+  preferWallSlide = false
 ): { x: number; z: number; hw: number; hd: number } {
   const { hw, hd } = getHalfExtents(dims, rotY)
   let { x, z } = clampFloorPosition(initX, initZ, dims, rotY, room)
@@ -633,14 +634,18 @@ function resolveFloorOverlap(
     const sepX = hit.hw + hw + gap + 0.04
     const sepZ = hit.hd + hd + gap + 0.04
 
-    const candidates: Array<{ x: number; z: number }> = [
-      { x: hit.x + dirX * sepX, z },
-      { x, z: hit.z + sepZ },
-      { x: hit.x - dirX * sepX, z },
-      { x: hit.x + dirX * sepX, z: hit.z + sepZ * 0.65 },
+    const candidates: Array<{ x: number; z: number; penalty: number }> = [
+      { x: hit.x + dirX * sepX, z, penalty: 0 },
+      { x: hit.x - dirX * sepX, z, penalty: 0.35 },
+      { x, z: hit.z + sepZ, penalty: preferWallSlide ? 1.8 : 0 },
+      {
+        x: hit.x + dirX * sepX,
+        z: hit.z + sepZ * 0.65,
+        penalty: preferWallSlide ? 1.4 : 0.25,
+      },
     ]
     if (!hit.isWallBacked) {
-      candidates.push({ x, z: hit.z - sepZ })
+      candidates.push({ x, z: hit.z - sepZ, penalty: 0.2 })
     }
 
     let best: { x: number; z: number; cost: number } | null = null
@@ -653,7 +658,7 @@ function resolveFloorOverlap(
 
       const extraPenalty = overlapsAny(cl.x, cl.z, hit) ? 5 : 0
       const dist = Math.hypot(cl.x - initX, cl.z - initZ)
-      const cost = dist + extraPenalty
+      const cost = dist + cand.penalty + extraPenalty
       if (!best || cost < best.cost) {
         best = { x: cl.x, z: cl.z, cost }
       }
@@ -697,12 +702,13 @@ export function reconstruct3DPlacements(
   const wallItems = elements.filter((e) => getPlacementMode(e.type) === "wall")
   const ceilingItems = elements.filter((e) => getPlacementMode(e.type) === "ceiling")
 
-  // Place primary hero items first (bed/sofa/wardrobe before nightstands/tables/chairs)
+  // Place primary hero items first (bed/sofa -> nightstands -> wardrobes/dressers -> tables/chairs)
+  // Placing nightstands before dressers keeps adjacent bed + nightstand + dresser cleanly flush on the back wall.
   const priorityOrder = (t: FurnitureType): number => {
     if (t === "bed" || t === "sofa") return 0
-    if (t === "wardrobe" || t === "bookshelf" || t === "dresser" || t === "tv_stand") return 1
-    if (t === "dining_table" || t === "desk" || t === "coffee_table") return 2
-    if (t === "nightstand") return 3
+    if (t === "nightstand") return 1
+    if (t === "wardrobe" || t === "bookshelf" || t === "dresser" || t === "tv_stand") return 2
+    if (t === "dining_table" || t === "desk" || t === "coffee_table") return 3
     return 4
   }
   floorItems.sort((a, b) => {
@@ -716,6 +722,7 @@ export function reconstruct3DPlacements(
   const placedFloorMap = new Map<string, Placed3DObject>()
   let placedBed: Placed3DObject | null = null
   let primaryHero: Placed3DObject | null = null
+  const bedNightstandSides = new Set<number>()
 
   for (const el of floorItems) {
     const base = DEFAULT_FURNITURE_DIMS[el.type]
@@ -724,10 +731,21 @@ export function reconstruct3DPlacements(
     const bottomY = el.box.y + el.box.height
     const proj = unprojectFloorPoint(cx, bottomY, room, aspect, backWallFloorY)
 
+    // Only tall/foreground edge pieces (e.g. side-wall wardrobes/bookshelves) turn onto West/East walls;
+    // low back-wall dressers/vanities at corner stay flush on the North back wall facing South!
+    const isTallOrForeground =
+      el.type === "wardrobe" ||
+      el.type === "bookshelf" ||
+      el.box.height > 0.34 ||
+      bottomY > backWallFloorY + 0.14
     const isSideWallWest =
-      el.type !== "bed" && (cx < 0.25 || (el.box.x < 0.06 && cx < 0.36))
+      el.type !== "bed" &&
+      isTallOrForeground &&
+      (cx < 0.25 || (el.box.x < 0.06 && cx < 0.36))
     const isSideWallEast =
-      el.type !== "bed" && (cx > 0.75 || (rightEdge > 0.94 && cx > 0.64))
+      el.type !== "bed" &&
+      isTallOrForeground &&
+      (cx > 0.75 || (rightEdge > 0.94 && cx > 0.64))
 
     let dims = { ...base }
     if (el.type === "wardrobe") {
@@ -745,10 +763,15 @@ export function reconstruct3DPlacements(
           ? 0.44
           : el.type === "dining_table" || el.type === "tv_stand"
             ? 0.34
-            : el.type === "nightstand" || el.type === "plant" || el.type === "stool"
-              ? 0.14
-              : 0.24
-      const sizeFactor = Math.max(0.84, Math.min(1.22, el.box.width / refBoxW))
+            : el.type === "dresser"
+              ? 0.22
+              : el.type === "nightstand" || el.type === "plant" || el.type === "stool"
+                ? 0.14
+                : 0.24
+      const sizeFactor =
+        el.type === "dresser"
+          ? Math.max(0.76, Math.min(1.15, el.box.width / 0.21))
+          : Math.max(0.84, Math.min(1.22, el.box.width / refBoxW))
       dims = {
         width: base.width * sizeFactor,
         depth: base.depth * Math.min(1.12, Math.max(0.88, sizeFactor)),
@@ -761,18 +784,22 @@ export function reconstruct3DPlacements(
     let rotY = 0
     let isWallBacked = false
 
-    // Special relational anchor: Nightstand sits cleanly beside the detected Bed on its exact side!
+    // Special relational anchor: 1st Nightstand on each side of the detected Bed sits cleanly beside it!
     if (el.type === "nightstand" && placedBed) {
       const bedCx =
         placedBed.element.box.x + placedBed.element.box.width * 0.5
       const side = cx < bedCx ? -1 : 1
       rotY = placedBed.rotationY
       isWallBacked = true
-      if (rotY === 0) {
+      if (rotY === 0 && !bedNightstandSides.has(side)) {
+        bedNightstandSides.add(side)
         x =
           placedBed.position.x +
           side * (placedBed.dimensions.width * 0.5 + dims.width * 0.5 + 0.14)
         z = -D * 0.5 + dims.depth * 0.5 + 0.1
+      } else if (rotY === 0) {
+        z = -D * 0.5 + dims.depth * 0.5 + 0.1
+        x = xAtDepthForScreenU(cx, z, room, aspect)
       } else {
         x = placedBed.position.x
         z =
@@ -783,7 +810,6 @@ export function reconstruct3DPlacements(
       if (isSideWallWest) {
         rotY = Math.PI / 2 // West wall -> face East
         x = -W * 0.5 + dims.depth * 0.5 + 0.08
-        // Distribute along West wall based on box depth & keep large wardrobes nicely framed
         z =
           el.type === "wardrobe" && dims.width > 2.0
             ? Math.max(-D * 0.14, Math.min(D * 0.14, (bottomY - 0.78) * D * 0.6))
@@ -801,13 +827,14 @@ export function reconstruct3DPlacements(
         el.type === "bed" ||
         el.type === "wardrobe" ||
         el.type === "bookshelf" ||
+        el.type === "dresser" ||
         bottomY < backWallFloorY + 0.22
       ) {
         rotY = 0 // North back wall -> face South
         z = -D * 0.5 + dims.depth * 0.5 + 0.08
-        // Recompute X using the wall-snapped Z depth so off-center beds/sofas align 1:1 with photo!
+        // Recompute X using the wall-snapped Z depth so off-center beds/sofas/dressers align 1:1 with photo!
         x = xAtDepthForScreenU(cx, z, room, aspect)
-        // If there is a nightstand on one side of a bed, leave comfortable room for it near the side wall
+        // Leave comfortable bedside room near side walls for beds
         if (el.type === "bed") {
           const maxBedX = W * 0.5 - dims.width * 0.5 - 0.72
           if (maxBedX > 0.2) {
@@ -823,7 +850,7 @@ export function reconstruct3DPlacements(
       else if (cx > 0.7) rotY = -Math.PI * 0.38
     }
 
-    // Strict 2D AABB collision separation
+    // Strict 2D AABB collision separation (North-wall items slide horizontally along the wall first!)
     const resolved = resolveFloorOverlap(
       x,
       z,
@@ -832,7 +859,8 @@ export function reconstruct3DPlacements(
       cx,
       room,
       occupiedBoxes,
-      0.08
+      0.08,
+      isWallBacked && rotY === 0
     )
     occupiedBoxes.push({
       x: resolved.x,
@@ -918,11 +946,26 @@ export function reconstruct3DPlacements(
       const hBottom = hb.y + hb.height
       const horizDist = Math.abs(cx - hCx)
       const overlapsHoriz =
-        cx >= hb.x - 0.12 && cx <= hb.x + hb.width + 0.12
-      const sitsAboveOrOn = bottomY <= hBottom + 0.16 && bottomY >= hb.y - 0.16
+        cx >= hb.x - 0.14 && cx <= hb.x + hb.width + 0.14
+      const sitsAboveOrOn = bottomY <= hBottom + 0.18 && bottomY >= hb.y - 0.2
       if (overlapsHoriz && sitsAboveOrOn && horizDist < bestDist) {
         bestDist = horizDist
         bestHost = candidate
+      }
+    }
+
+    // Small tabletop vase whose narrow bedside stand was occluded -> rest neatly on closest nearby dresser/nightstand
+    if (!bestHost && el.type === "vase" && el.box.height < 0.14) {
+      let nearestDist = 0.28
+      for (const candidate of placedFloorMap.values()) {
+        if (!SURFACE_HOST_TYPES.has(candidate.element.type)) continue
+        const hb = candidate.element.box
+        const hCx = hb.x + hb.width * 0.5
+        const dist = Math.abs(cx - hCx)
+        if (dist < nearestDist) {
+          nearestDist = dist
+          bestHost = candidate
+        }
       }
     }
 
@@ -1062,25 +1105,65 @@ export function reconstruct3DPlacements(
             Math.min(H - dims.height - 0.22, (1 - cy) * H - dims.height * 0.42)
           )
 
-    // Initial coordinate along the chosen wall using exact North-wall camera projection
+    // Initial coordinate along the chosen wall:
+    // - North wall: exact 1-point perspective X matching floor furniture beneath it
+    // - West/East walls: stay inside the visible camera frustum (-D/2 .. -0.35) so curtains, windows & doors are always visible!
+    const halfW = dims.width * 0.5
     let along =
       wallSide === "north"
         ? xAtDepthForScreenU(cx, -D * 0.5 + 0.02, room, aspect)
-        : (el.box.y + el.box.height - 0.55) * (D - 0.8) * 0.85
+        : Math.max(
+            -D * 0.5 + halfW + 0.14,
+            Math.min(
+              -0.38,
+              -D * 0.5 + halfW + 0.18 + Math.max(0, el.box.y + el.box.height - 0.68) * 2.2
+            )
+          )
 
-    // Architectural alignment: Mirror or Wall Art hanging directly above a North-wall Bed/Sofa
+    // Architectural alignment 1: Mirror or Wall Art hanging directly above a North-wall Dresser/Nightstand/Desk
+    let alignedToFurniture = false
+    if (wallSide === "north" && (el.type === "mirror" || el.type === "painting")) {
+      let bestSubHost: Placed3DObject | null = null
+      let bestSubDist = Infinity
+      for (const cand of placedFloorMap.values()) {
+        if (cand.rotationY !== 0) continue
+        if (
+          cand.element.type !== "dresser" &&
+          cand.element.type !== "desk" &&
+          cand.element.type !== "nightstand" &&
+          cand.element.type !== "tv_stand"
+        ) {
+          continue
+        }
+        const hb = cand.element.box
+        const hCx = hb.x + hb.width * 0.5
+        const withinHoriz = cx >= hb.x - 0.04 && cx <= hb.x + hb.width + 0.04
+        const above = el.box.y + el.box.height <= hb.y + hb.height * 0.55
+        if (withinHoriz && above && Math.abs(cx - hCx) < bestSubDist) {
+          bestSubDist = Math.abs(cx - hCx)
+          bestSubHost = cand
+        }
+      }
+      if (bestSubHost) {
+        along = bestSubHost.position.x
+        alignedToFurniture = true
+      }
+    }
+
+    // Architectural alignment 2: Mirror or Wall Art centered over a North-wall Bed/Sofa
     if (
+      !alignedToFurniture &&
       wallSide === "north" &&
       (el.type === "mirror" || el.type === "painting") &&
       primaryHero &&
       primaryHero.rotationY === 0
     ) {
       const hb = primaryHero.element.box
-      const aboveHero =
-        cx >= hb.x - 0.06 &&
-        cx <= hb.x + hb.width + 0.06 &&
+      const strictlyOverHero =
+        cx >= hb.x + hb.width * 0.12 &&
+        cx <= hb.x + hb.width * 0.88 &&
         el.box.y + el.box.height <= hb.y + hb.height * 0.45
-      if (aboveHero) {
+      if (strictlyOverHero) {
         const relOffset =
           ((cx - (hb.x + hb.width * 0.5)) / Math.max(0.15, hb.width)) *
           primaryHero.dimensions.width *
@@ -1090,7 +1173,6 @@ export function reconstruct3DPlacements(
     }
 
     // Prevent two solid wall items (e.g. paintings/mirrors/doors) from overlapping on the same wall
-    const halfW = dims.width * 0.5
     const spans = wallUsedSpans[wallSide]
     const canOverlapCurtain = el.type === "curtain" || el.type === "window"
     for (let attempt = 0; attempt < 6; attempt++) {
