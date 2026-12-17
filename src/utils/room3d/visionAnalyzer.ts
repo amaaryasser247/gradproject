@@ -41,6 +41,10 @@ interface WorkerDetectResult {
 }
 
 const analysisCache = new Map<string, RoomPhotoAnalysis>()
+const inFlightAnalyses = new Map<string, Promise<RoomPhotoAnalysis>>()
+const progressListeners = new Map<string, Set<(info: VisionProgressInfo) => void>>()
+const SESSION_ANALYSIS_PREFIX = "casamood_vision_v2_"
+
 let sharedWorker: Worker | null = null
 let nextReqId = 1
 
@@ -52,6 +56,81 @@ function getWorker(): Worker {
     )
   }
   return sharedWorker
+}
+
+function fingerprintUrl(url: string): string {
+  let h1 = 0x811c9dc5
+  let h2 = 0x9e3779b9
+  const step = Math.max(1, Math.floor(url.length / 256))
+  for (let i = 0; i < url.length; i += step) {
+    const ch = url.charCodeAt(i)
+    h1 = Math.imul(h1 ^ ch, 0x01000193)
+    h2 = Math.imul(h2 ^ ch, 0x85ebca6b)
+  }
+  return `${url.length}_${(h1 >>> 0).toString(36)}_${(h2 >>> 0).toString(36)}`
+}
+
+function readPersistedAnalysis(imageUrl: string): RoomPhotoAnalysis | null {
+  try {
+    const raw = sessionStorage.getItem(
+      `${SESSION_ANALYSIS_PREFIX}${fingerprintUrl(imageUrl)}`
+    )
+    if (!raw) return null
+    const parsed = JSON.parse(raw) as RoomPhotoAnalysis
+    if (
+      parsed &&
+      Array.isArray(parsed.elements) &&
+      typeof parsed.wallColor === "string"
+    ) {
+      return parsed
+    }
+  } catch {
+    // ignore corrupted/unavailable storage
+  }
+  return null
+}
+
+function writePersistedAnalysis(
+  imageUrl: string,
+  analysis: RoomPhotoAnalysis
+): void {
+  try {
+    sessionStorage.setItem(
+      `${SESSION_ANALYSIS_PREFIX}${fingerprintUrl(imageUrl)}`,
+      JSON.stringify(analysis)
+    )
+  } catch {
+    // ignore quota errors
+  }
+}
+
+/**
+ * Quietly pre-loads the AI Vision Web Worker & cached ONNX weights while the
+ * user is filling out the Upload form, removing cold-start latency.
+ */
+export function prewarmVisionModel(): void {
+  if (typeof Worker === "undefined") return
+  try {
+    getWorker().postMessage({ type: "warmup" })
+  } catch {
+    // ignore if workers unavailable
+  }
+}
+
+/**
+ * Speculatively analyzes a project's room photo in the background as soon as
+ * ProjectDetails mounts (while the user views 2D Detection & Matched Products)
+ * so switching to 3D Room View is instant!
+ */
+export function prefetchRoomPhotoAnalysis(
+  imageUrl: string | undefined,
+  backendItems: DetectedObjectItem[]
+): void {
+  if (!imageUrl || typeof Worker === "undefined") return
+  if (getCachedPhotoAnalysis(imageUrl) || inFlightAnalyses.has(imageUrl)) return
+  void analyzeRoomPhotoWithAI(imageUrl, backendItems).catch(() => {
+    // Silent prefetch; Room3DViewer handles errors if user opens 3D view
+  })
 }
 
 function clampByte(n: number): number {
@@ -73,6 +152,7 @@ function loadImageToCanvas(imageUrl: string): Promise<{
   sampleH: number
   naturalW: number
   naturalH: number
+  compactDataUrl: string
 }> {
   return new Promise((resolve, reject) => {
     const img = new Image()
@@ -94,7 +174,27 @@ function loadImageToCanvas(imageUrl: string): Promise<{
         }
         ctx.drawImage(img, 0, 0, sampleW, sampleH)
         const pixels = ctx.getImageData(0, 0, sampleW, sampleH).data
-        resolve({ pixels, sampleW, sampleH, naturalW, naturalH })
+
+        // Also prepare a fast 384x384 JPEG for the worker so RawImage.fromURL decodes in ~10ms
+        const inferCanvas = document.createElement("canvas")
+        inferCanvas.width = 384
+        inferCanvas.height = 384
+        const inferCtx = inferCanvas.getContext("2d")
+        if (inferCtx) {
+          inferCtx.drawImage(img, 0, 0, 384, 384)
+        }
+        const compactDataUrl = inferCtx
+          ? inferCanvas.toDataURL("image/jpeg", 0.88)
+          : imageUrl
+
+        resolve({
+          pixels,
+          sampleW,
+          sampleH,
+          naturalW,
+          naturalH,
+          compactDataUrl,
+        })
       } catch (err) {
         reject(err instanceof Error ? err : new Error("Image pixel read failed"))
       }
@@ -316,7 +416,14 @@ export function getCachedPhotoAnalysis(
   imageUrl: string | undefined
 ): RoomPhotoAnalysis | null {
   if (!imageUrl) return null
-  return analysisCache.get(imageUrl) ?? null
+  const mem = analysisCache.get(imageUrl)
+  if (mem) return mem
+  const persisted = readPersistedAnalysis(imageUrl)
+  if (persisted) {
+    analysisCache.set(imageUrl, persisted)
+    return persisted
+  }
+  return null
 }
 
 function sampleMaskPixelsColor(
@@ -369,79 +476,142 @@ function sampleMaskPixelsColor(
 }
 
 /**
- * Runs real interior AI segmentation (SegFormer-B2 ADE20K) directly on the
- * user's uploaded 2D room photo, samples exact background-free colors from each
- * object's pixel mask, and infers the wall/floor perspective junction.
+ * Runs real interior AI segmentation (SegFormer-B2 ADE20K at 384x384 on native
+ * logits) directly on the user's uploaded 2D room photo, deduplicating concurrent
+ * calls (so background prefetch + 3D View open share one run) and caching the
+ * result in memory + sessionStorage.
  */
 export async function analyzeRoomPhotoWithAI(
   imageUrl: string,
   backendItems: DetectedObjectItem[],
   onProgress?: (info: VisionProgressInfo) => void
 ): Promise<RoomPhotoAnalysis> {
-  const cached = analysisCache.get(imageUrl)
+  const cached = getCachedPhotoAnalysis(imageUrl)
   if (cached) return cached
 
-  const { pixels, sampleW, sampleH, naturalW, naturalH } =
-    await loadImageToCanvas(imageUrl)
-
-  const fallbackWall = sampleRegion(pixels, sampleW, sampleH, 0.1, 0.36)
-  const fallbackFloor = sampleRegion(pixels, sampleW, sampleH, 0.76, 0.96)
-  const fallbackCeil = sampleRegion(pixels, sampleW, sampleH, 0.0, 0.12)
-
-  const {
-    detections,
-    wallSamples,
-    floorSamples,
-    ceilingSamples,
-    backWallFloorY,
-  } = await runWorkerDetection(imageUrl, onProgress)
-
-  const wallRgb = samplePointsColor(pixels, sampleW, sampleH, wallSamples, fallbackWall)
-  const floorRgb = samplePointsColor(pixels, sampleW, sampleH, floorSamples, fallbackFloor)
-  const ceilRgb = samplePointsColor(pixels, sampleW, sampleH, ceilingSamples, fallbackCeil)
-  const accentRgb = {
-    r: Math.max(0, wallRgb.r - 12),
-    g: Math.max(0, wallRgb.g - 12),
-    b: Math.max(0, wallRgb.b - 12),
+  if (onProgress) {
+    let set = progressListeners.get(imageUrl)
+    if (!set) {
+      set = new Set()
+      progressListeners.set(imageUrl, set)
+    }
+    set.add(onProgress)
   }
 
-  const elements: DetectedRoomElement[] = detections.map((det, idx) => {
-    const colors = sampleMaskPixelsColor(
+  const existing = inFlightAnalyses.get(imageUrl)
+  if (existing) {
+    try {
+      return await existing
+    } finally {
+      if (onProgress) progressListeners.get(imageUrl)?.delete(onProgress)
+    }
+  }
+
+  const broadcastProgress = (info: VisionProgressInfo) => {
+    const listeners = progressListeners.get(imageUrl)
+    if (!listeners) return
+    for (const cb of listeners) cb(info)
+  }
+
+  const promise = (async (): Promise<RoomPhotoAnalysis> => {
+    const {
       pixels,
       sampleW,
       sampleH,
-      det.maskSamples,
-      det.box
+      naturalW,
+      naturalH,
+      compactDataUrl,
+    } = await loadImageToCanvas(imageUrl)
+
+    const fallbackWall = sampleRegion(pixels, sampleW, sampleH, 0.1, 0.36)
+    const fallbackFloor = sampleRegion(pixels, sampleW, sampleH, 0.76, 0.96)
+    const fallbackCeil = sampleRegion(pixels, sampleW, sampleH, 0.0, 0.12)
+
+    const {
+      detections,
+      wallSamples,
+      floorSamples,
+      ceilingSamples,
+      backWallFloorY,
+    } = await runWorkerDetection(compactDataUrl, broadcastProgress)
+
+    const wallRgb = samplePointsColor(
+      pixels,
+      sampleW,
+      sampleH,
+      wallSamples,
+      fallbackWall
     )
-    return {
-      id: `ai-${det.type}-${idx}`,
-      type: det.type,
-      label: FURNITURE_LABELS[det.type],
-      confidence: det.score,
-      box: det.box,
-      colorHex: colors.primary,
-      secondaryColorHex: colors.secondary,
-      source: "ai-vision",
-      matchedProduct: attachBackendProductMatch(det.type, backendItems),
+    const floorRgb = samplePointsColor(
+      pixels,
+      sampleW,
+      sampleH,
+      floorSamples,
+      fallbackFloor
+    )
+    const ceilRgb = samplePointsColor(
+      pixels,
+      sampleW,
+      sampleH,
+      ceilingSamples,
+      fallbackCeil
+    )
+    const accentRgb = {
+      r: Math.max(0, wallRgb.r - 12),
+      g: Math.max(0, wallRgb.g - 12),
+      b: Math.max(0, wallRgb.b - 12),
     }
-  })
 
-  const analysis: RoomPhotoAnalysis = {
-    elements,
-    wallColor: rgbToCssHex(wallRgb.r, wallRgb.g, wallRgb.b),
-    accentWallColor: rgbToCssHex(accentRgb.r, accentRgb.g, accentRgb.b),
-    floorColor: rgbToCssHex(floorRgb.r, floorRgb.g, floorRgb.b),
-    ceilingColor: rgbToCssHex(
-      Math.min(250, ceilRgb.r * 0.5 + 125),
-      Math.min(248, ceilRgb.g * 0.5 + 124),
-      Math.min(244, ceilRgb.b * 0.5 + 122)
-    ),
-    isWarmMood: wallRgb.r >= wallRgb.b - 6,
-    imageWidth: naturalW,
-    imageHeight: naturalH,
-    backWallFloorY,
+    const elements: DetectedRoomElement[] = detections.map((det, idx) => {
+      const colors = sampleMaskPixelsColor(
+        pixels,
+        sampleW,
+        sampleH,
+        det.maskSamples,
+        det.box
+      )
+      return {
+        id: `ai-${det.type}-${idx}`,
+        type: det.type,
+        label: FURNITURE_LABELS[det.type],
+        confidence: det.score,
+        box: det.box,
+        colorHex: colors.primary,
+        secondaryColorHex: colors.secondary,
+        source: "ai-vision",
+        matchedProduct: attachBackendProductMatch(det.type, backendItems),
+      }
+    })
+
+    const analysis: RoomPhotoAnalysis = {
+      elements,
+      wallColor: rgbToCssHex(wallRgb.r, wallRgb.g, wallRgb.b),
+      accentWallColor: rgbToCssHex(accentRgb.r, accentRgb.g, accentRgb.b),
+      floorColor: rgbToCssHex(floorRgb.r, floorRgb.g, floorRgb.b),
+      ceilingColor: rgbToCssHex(
+        Math.min(250, ceilRgb.r * 0.5 + 125),
+        Math.min(248, ceilRgb.g * 0.5 + 124),
+        Math.min(244, ceilRgb.b * 0.5 + 122)
+      ),
+      isWarmMood: wallRgb.r >= wallRgb.b - 6,
+      imageWidth: naturalW,
+      imageHeight: naturalH,
+      backWallFloorY,
+    }
+
+    analysisCache.set(imageUrl, analysis)
+    writePersistedAnalysis(imageUrl, analysis)
+    return analysis
+  })()
+
+  inFlightAnalyses.set(imageUrl, promise)
+  try {
+    return await promise
+  } finally {
+    inFlightAnalyses.delete(imageUrl)
+    if (onProgress) progressListeners.get(imageUrl)?.delete(onProgress)
+    if ((progressListeners.get(imageUrl)?.size ?? 0) === 0) {
+      progressListeners.delete(imageUrl)
+    }
   }
-
-  analysisCache.set(imageUrl, analysis)
-  return analysis
 }

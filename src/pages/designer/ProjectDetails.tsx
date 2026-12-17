@@ -2,6 +2,7 @@ import {
   Suspense,
   lazy,
   useCallback,
+  useEffect,
   useMemo,
   useState,
   type SyntheticEvent,
@@ -20,6 +21,7 @@ import {
 import DetectedItemsList from "@/components/DetectedItemsList"
 import { optimizeImage } from "@/utils/image"
 import { getCachedProjectPhoto } from "@/utils/room3d/uploadedPhotoCache"
+import { prefetchRoomPhotoAnalysis } from "@/utils/room3d/visionAnalyzer"
 import type { MatchedProduct, ProjectSelectedProduct } from "@/schemas/api"
 
 const Room3DViewer = lazy(() => import("@/components/Room3DViewer"))
@@ -75,6 +77,18 @@ export default function ProjectDetails() {
     () => project?.detectedObjects ?? [],
     [project?.detectedObjects]
   )
+
+  const roomSourceImageUrl =
+    getCachedProjectPhoto(id) ||
+    project?.imageUrl ||
+    project?.detection_Image_Url
+
+  // Start AI 3D scene analysis silently in the background as soon as the project loads
+  // so clicking "3D Room View" opens almost instantaneously!
+  useEffect(() => {
+    if (!roomSourceImageUrl) return
+    prefetchRoomPhotoAnalysis(roomSourceImageUrl, detectedItems)
+  }, [roomSourceImageUrl, detectedItems])
 
   const quantitiesById = useMemo(() => {
     const map: Record<string, number> = {}
@@ -271,11 +285,7 @@ export default function ProjectDetails() {
             >
               <Room3DViewer
                 roomType={project?.roomType}
-                sourceImageUrl={
-                  getCachedProjectPhoto(id) ||
-                  project?.imageUrl ||
-                  project?.detection_Image_Url
-                }
+                sourceImageUrl={roomSourceImageUrl}
                 detectedItems={detectedItems}
                 selectedProducts={products}
                 onSelectProduct={handleViewProduct}

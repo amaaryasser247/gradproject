@@ -20,7 +20,14 @@ import {
   type LucideIcon,
 } from "lucide-react"
 import { getApiErrorMessage } from "@/services/api"
-import { cacheProjectPhoto } from "@/utils/room3d/uploadedPhotoCache"
+import {
+  cacheProjectPhoto,
+  prepareProjectPhoto,
+} from "@/utils/room3d/uploadedPhotoCache"
+import {
+  prefetchRoomPhotoAnalysis,
+  prewarmVisionModel,
+} from "@/utils/room3d/visionAnalyzer"
 import { useCreateProjectMutation } from "@/queries/projects"
 import {
   createProjectSchema,
@@ -74,6 +81,11 @@ export default function Upload() {
     if (previewUrl) URL.revokeObjectURL(previewUrl)
     setPreviewUrl(URL.createObjectURL(file))
     setValue("image", file, { shouldValidate: true })
+    // Pre-warm AI model & pre-analyze the room photo silently while user fills form details
+    prewarmVisionModel()
+    void prepareProjectPhoto(file).then((dataUrl) => {
+      if (dataUrl) prefetchRoomPhotoAnalysis(dataUrl, [])
+    })
   }
 
   function handleFile(e: ChangeEvent<HTMLInputElement>) {

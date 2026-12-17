@@ -1,11 +1,12 @@
 const memoryCache = new Map<string, string>()
+const preparedByFile = new WeakMap<File, string>()
 const STORAGE_PREFIX = "casamood_room_photo_"
 const LRU_INDEX_KEY = "casamood_room_photo_lru"
 const MAX_PERSISTED_PHOTOS = 5
 const MAX_WIDTH = 1024
 const JPEG_QUALITY = 0.82
 
-function fileToCompactDataUrl(file: File): Promise<string | null> {
+export function fileToCompactDataUrl(file: File): Promise<string | null> {
   return new Promise((resolve) => {
     const objectUrl = URL.createObjectURL(file)
     const img = new Image()
@@ -45,18 +46,13 @@ function fileToCompactDataUrl(file: File): Promise<string | null> {
 }
 
 /**
- * Caches a compact JPEG data URL of the designer's uploaded room image keyed by
- * projectId. Because data URLs are same-origin, the Three.js 3D Room Viewer can
- * always render the user's exact uploaded photo in production (HTTPS / Vercel)
- * even if the backend's static image host lacks CORS headers.
+ * Persists an already-encoded compact JPEG data URL for a projectId.
  */
-export async function cacheProjectPhoto(
+export function cacheProjectPhotoDataUrl(
   projectId: string,
-  file: File
-): Promise<void> {
-  if (!projectId) return
-  const dataUrl = await fileToCompactDataUrl(file)
-  if (!dataUrl) return
+  dataUrl: string
+): void {
+  if (!projectId || !dataUrl) return
 
   memoryCache.set(projectId, dataUrl)
   const key = `${STORAGE_PREFIX}${projectId}`
@@ -83,6 +79,35 @@ export async function cacheProjectPhoto(
   } catch {
     // ignore localStorage quota errors
   }
+}
+
+export function getPreparedProjectPhoto(file: File): string | undefined {
+  return preparedByFile.get(file)
+}
+
+export async function prepareProjectPhoto(file: File): Promise<string | null> {
+  const existing = preparedByFile.get(file)
+  if (existing) return existing
+  const dataUrl = await fileToCompactDataUrl(file)
+  if (dataUrl) preparedByFile.set(file, dataUrl)
+  return dataUrl
+}
+
+/**
+ * Caches a compact JPEG data URL of the designer's uploaded room image keyed by
+ * projectId. Because data URLs are same-origin, the Three.js 3D Room Viewer can
+ * always render the user's exact uploaded photo in production (HTTPS / Vercel)
+ * even if the backend's static image host lacks CORS headers.
+ */
+export async function cacheProjectPhoto(
+  projectId: string,
+  file: File
+): Promise<string | null> {
+  if (!projectId) return null
+  const dataUrl = preparedByFile.get(file) ?? (await fileToCompactDataUrl(file))
+  if (!dataUrl) return null
+  cacheProjectPhotoDataUrl(projectId, dataUrl)
+  return dataUrl
 }
 
 export function getCachedProjectPhoto(
