@@ -3,6 +3,7 @@ import { Link, useNavigate, useSearchParams } from "react-router-dom"
 import { Armchair, Search, Sparkles, Star } from "lucide-react"
 import BrandLogo from "@/components/BrandLogo"
 import NavbarUserMenu from "@/components/NavbarUserMenu"
+import { prefetchUploadRoute } from "@/queries/prefetch"
 import { useProductsQuery } from "@/queries/products"
 import { useCategoriesQuery } from "@/queries/categories"
 import { optimizeImage } from "@/utils/image"
@@ -129,19 +130,14 @@ export default function Store() {
 
   return (
     <div className="bg-background min-h-screen font-sans text-foreground">
-      <nav className="sticky top-0 z-50 bg-card/85 backdrop-blur-md border-b border-border/80">
-        <div className="max-w-7xl mx-auto px-6 py-3.5 flex items-center justify-between gap-4">
-          <BrandLogo />
+      <nav className="sticky top-0 z-50 bg-card/95 backdrop-blur-md border-b border-border/80">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 py-3.5 flex items-center justify-between gap-3 sm:gap-4">
+          <BrandLogo size="sm" />
 
-          <ul className="hidden md:flex items-center gap-10 text-muted-foreground font-medium">
+          <ul className="hidden md:flex items-center gap-8 text-muted-foreground font-medium text-sm">
             <li>
-              <Link to="/#features" className="hover:text-black transition">
-                Features
-              </Link>
-            </li>
-            <li>
-              <Link to="/#how" className="hover:text-black transition">
-                How It Works
+              <Link to="/" className="hover:text-black transition">
+                Home
               </Link>
             </li>
             <li>
@@ -150,18 +146,48 @@ export default function Store() {
               </Link>
             </li>
             <li>
-              <Link to="/#vendors" className="hover:text-black transition">
-                Vendors
-              </Link>
-            </li>
-            <li>
-              <Link to="/#testimonials" className="hover:text-black transition">
-                Testimonials
+              <Link
+                to="/dashboard/upload"
+                onMouseEnter={prefetchUploadRoute}
+                onFocus={prefetchUploadRoute}
+                className="hover:text-black transition"
+              >
+                AI Studio
               </Link>
             </li>
           </ul>
 
-          <NavbarUserMenu />
+          <div className="flex items-center gap-3">
+            <Link
+              to="/dashboard/upload"
+              onMouseEnter={prefetchUploadRoute}
+              onFocus={prefetchUploadRoute}
+              className="hidden sm:inline-flex items-center gap-1.5 rounded-full bg-accent/10 hover:bg-accent text-accent hover:text-white px-4 py-1.5 text-sm font-semibold transition whitespace-nowrap"
+            >
+              <Sparkles size={14} aria-hidden="true" />
+              AI Studio
+            </Link>
+            <NavbarUserMenu />
+          </div>
+        </div>
+
+        {/* Mobile Quick Switcher: AI Studio (2D -> 3D) vs Store */}
+        <div className="sm:hidden grid grid-cols-2 gap-2 px-4 pb-2.5">
+          <Link
+            to="/dashboard/upload"
+            onTouchStart={prefetchUploadRoute}
+            onFocus={prefetchUploadRoute}
+            className="inline-flex items-center justify-center gap-1.5 rounded-full bg-accent text-white py-2 px-3 text-xs font-semibold shadow-xs active:scale-[0.98] transition"
+          >
+            <Sparkles size={13} aria-hidden="true" />
+            AI Studio (2D → 3D)
+          </Link>
+          <Link
+            to="/vendor/store"
+            className="inline-flex items-center justify-center gap-1.5 rounded-full bg-muted text-accent py-2 px-3 text-xs font-semibold border border-accent/30"
+          >
+            Furniture Store
+          </Link>
         </div>
       </nav>
 

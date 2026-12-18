@@ -83,11 +83,14 @@ export default function ProjectDetails() {
     project?.imageUrl ||
     project?.detection_Image_Url
 
-  // Start AI 3D scene analysis silently in the background as soon as the project loads
-  // so clicking "3D Room View" opens almost instantaneously!
+  // Start AI 3D scene analysis + warm the 3D viewer bundle silently in the background
+  // as soon as the project loads so tapping "3D Room View" on mobile/desktop is instant!
   useEffect(() => {
-    if (!roomSourceImageUrl) return
-    prefetchRoomPhotoAnalysis(roomSourceImageUrl, detectedItems)
+    const timer = window.setTimeout(prefetchRoom3DViewer, 200)
+    if (roomSourceImageUrl) {
+      prefetchRoomPhotoAnalysis(roomSourceImageUrl, detectedItems)
+    }
+    return () => window.clearTimeout(timer)
   }, [roomSourceImageUrl, detectedItems])
 
   const quantitiesById = useMemo(() => {
@@ -229,7 +232,7 @@ export default function ProjectDetails() {
           </div>
 
           <div
-            className="inline-flex w-fit items-center rounded-full bg-muted p-1 border border-border"
+            className="inline-flex w-full sm:w-fit items-center rounded-full bg-muted p-1 border border-border"
             role="group"
             aria-label="Room visualization mode"
           >
@@ -237,7 +240,7 @@ export default function ProjectDetails() {
               type="button"
               aria-pressed={viewMode === "2d"}
               onClick={() => setViewMode("2d")}
-              className={`inline-flex items-center gap-1.5 rounded-full px-4 py-1.5 text-xs font-semibold transition ${
+              className={`flex-1 sm:flex-initial justify-center inline-flex items-center gap-1.5 rounded-full px-4 py-2 sm:py-1.5 text-xs font-semibold transition ${
                 viewMode === "2d"
                   ? "bg-accent text-white shadow-xs"
                   : "text-muted-foreground hover:text-foreground"
@@ -251,8 +254,9 @@ export default function ProjectDetails() {
               aria-pressed={viewMode === "3d"}
               onMouseEnter={prefetchRoom3DViewer}
               onFocus={prefetchRoom3DViewer}
+              onTouchStart={prefetchRoom3DViewer}
               onClick={() => setViewMode("3d")}
-              className={`inline-flex items-center gap-1.5 rounded-full px-4 py-1.5 text-xs font-semibold transition ${
+              className={`flex-1 sm:flex-initial justify-center inline-flex items-center gap-1.5 rounded-full px-4 py-2 sm:py-1.5 text-xs font-semibold transition ${
                 viewMode === "3d"
                   ? "bg-accent text-white shadow-xs"
                   : "text-muted-foreground hover:text-foreground"
@@ -275,7 +279,7 @@ export default function ProjectDetails() {
           ) : viewMode === "3d" ? (
             <Suspense
               fallback={
-                <div className="w-full aspect-video rounded-2xl bg-muted border border-border flex flex-col items-center justify-center gap-3">
+                <div className="w-full min-h-[380px] sm:aspect-video rounded-2xl bg-muted border border-border flex flex-col items-center justify-center gap-3">
                   <div className="w-10 h-10 rounded-full border-4 border-accent border-t-transparent animate-spin" />
                   <p className="text-sm font-medium text-muted-foreground">
                     Loading 3D Room Viewer...
@@ -292,21 +296,33 @@ export default function ProjectDetails() {
               />
             </Suspense>
           ) : (
-            <img
-              src={optimizeImage(
-                project?.detection_Image_Url || project?.imageUrl,
-                1200
-              )}
-              alt="Detected room"
-              decoding="async"
-              fetchPriority="high"
-              className="w-full h-auto aspect-video object-cover rounded-2xl shadow-inner border border-border"
-              onError={(e: SyntheticEvent<HTMLImageElement>) => {
-                e.currentTarget.onerror = null
-                e.currentTarget.src =
-                  "https://images.unsplash.com/photo-1505691938895-1758d7feb511?w=1200&q=70&auto=format&fit=crop"
-              }}
-            />
+            <div className="relative">
+              <img
+                src={optimizeImage(
+                  project?.detection_Image_Url || project?.imageUrl,
+                  1200
+                )}
+                alt="Detected room"
+                decoding="async"
+                fetchPriority="high"
+                className="w-full h-auto aspect-video object-cover rounded-2xl shadow-inner border border-border"
+                onError={(e: SyntheticEvent<HTMLImageElement>) => {
+                  e.currentTarget.onerror = null
+                  e.currentTarget.src =
+                    "https://images.unsplash.com/photo-1505691938895-1758d7feb511?w=1200&q=70&auto=format&fit=crop"
+                }}
+              />
+              <button
+                type="button"
+                onMouseEnter={prefetchRoom3DViewer}
+                onTouchStart={prefetchRoom3DViewer}
+                onClick={() => setViewMode("3d")}
+                className="absolute bottom-3 right-3 inline-flex items-center gap-2 rounded-full bg-accent hover:bg-accent-hover text-white px-4 py-2 text-xs sm:text-sm font-semibold shadow-lg transition"
+              >
+                <Box size={15} aria-hidden="true" />
+                <span>Open in 3D Room</span>
+              </button>
+            </div>
           )}
         </div>
       </div>

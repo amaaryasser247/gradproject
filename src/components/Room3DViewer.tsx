@@ -127,6 +127,14 @@ function detectWebGL(): string | null {
   }
 }
 
+function isMobileOrCoarseDevice(): boolean {
+  if (typeof window === "undefined") return false
+  return (
+    window.innerWidth < 768 ||
+    Boolean(window.matchMedia?.("(pointer: coarse)").matches)
+  )
+}
+
 function prefersReducedMotion(): boolean {
   if (typeof window === "undefined" || !window.matchMedia) return false
   return window.matchMedia("(prefers-reduced-motion: reduce)").matches
@@ -225,6 +233,13 @@ export default function Room3DViewer({
   const finishRef = useRef<RoomFinishSettings>(finish)
   const detectedItemsRef = useRef<DetectedObjectItem[]>(detectedItems)
   const isScanningRef = useRef<boolean>(scanStatus === "scanning")
+  const wakeFramesRef = useRef<number>(90)
+
+  const wakeRenderer = useCallback((frames = 75) => {
+    if (wakeFramesRef.current < frames) {
+      wakeFramesRef.current = frames
+    }
+  }, [])
 
   useEffect(() => {
     detectedItemsRef.current = detectedItems
@@ -232,7 +247,10 @@ export default function Room3DViewer({
 
   useEffect(() => {
     isScanningRef.current = scanStatus === "scanning"
-  }, [scanStatus])
+    if (scanStatus !== "scanning") {
+      wakeRenderer(90)
+    }
+  }, [scanStatus, wakeRenderer])
 
   const roomDims = useMemo(() => getRoomDimensions(roomType), [roomType])
 
@@ -407,33 +425,40 @@ export default function Room3DViewer({
         if (next) {
           setGroupHighlight(next.group, "selected")
           syncSelectionRing(nextId)
+          wakeRenderer(30)
           return
         }
       }
       syncSelectionRing(null)
+      wakeRenderer(30)
     },
-    [syncSelectionRing]
+    [syncSelectionRing, wakeRenderer]
   )
 
-  const moveToCameraPreset = useCallback((preset: CameraPresetId) => {
-    const shell = shellRef.current
-    const camera = cameraRef.current
-    const controls = controlsRef.current
-    if (!shell || !camera || !controls) return
+  const moveToCameraPreset = useCallback(
+    (preset: CameraPresetId) => {
+      const shell = shellRef.current
+      const camera = cameraRef.current
+      const controls = controlsRef.current
+      if (!shell || !camera || !controls) return
 
-    activePresetRef.current = preset
-    setActivePreset(preset)
-    const goal = getCameraPreset(preset, shell.dims)
+      activePresetRef.current = preset
+      setActivePreset(preset)
+      const goal = getCameraPreset(preset, shell.dims)
 
-    if (prefersReducedMotion()) {
-      camera.position.copy(goal.position)
-      controls.target.copy(goal.target)
-      controls.update()
-      cameraGoalRef.current = null
-    } else {
-      cameraGoalRef.current = goal
-    }
-  }, [])
+      if (prefersReducedMotion()) {
+        camera.position.copy(goal.position)
+        controls.target.copy(goal.target)
+        controls.update()
+        cameraGoalRef.current = null
+        wakeRenderer(30)
+      } else {
+        cameraGoalRef.current = goal
+        wakeRenderer(120)
+      }
+    },
+    [wakeRenderer]
+  )
 
   const handleResetLayout = useCallback(() => {
     setObjectOverrides({})
@@ -547,10 +572,11 @@ export default function Room3DViewer({
     const mount = mountRef.current
     if (!mount) return
 
+    const isMobile = isMobileOrCoarseDevice()
     let renderer: THREE.WebGLRenderer
     try {
       renderer = new THREE.WebGLRenderer({
-        antialias: true,
+        antialias: !isMobile,
         powerPreference: "high-performance",
       })
     } catch {
@@ -561,11 +587,15 @@ export default function Room3DViewer({
     }
 
     renderer.shadowMap.enabled = true
-    renderer.shadowMap.type = THREE.PCFSoftShadowMap
+    renderer.shadowMap.type = isMobile
+      ? THREE.PCFShadowMap
+      : THREE.PCFSoftShadowMap
     renderer.toneMapping = THREE.ACESFilmicToneMapping
     renderer.toneMappingExposure = 0.96
     renderer.outputColorSpace = THREE.SRGBColorSpace
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2))
+    renderer.setPixelRatio(
+      Math.min(window.devicePixelRatio || 1, isMobile ? 1.5 : 2)
+    )
 
     const w = Math.max(1, mount.clientWidth)
     const h = Math.max(1, mount.clientHeight)
@@ -598,7 +628,8 @@ export default function Room3DViewer({
       scene,
       roomDims,
       finishRef.current.lightingMood,
-      finishRef.current.brightness
+      finishRef.current.brightness,
+      isMobile ? 1024 : 2048
     )
     lightingRef.current = lighting
 
@@ -637,8 +668,13 @@ export default function Room3DViewer({
 
     const onControlsStart = () => {
       cameraGoalRef.current = null
+      wakeRenderer(90)
+    }
+    const onControlsChange = () => {
+      wakeRenderer(45)
     }
     controls.addEventListener("start", onControlsStart)
+    controls.addEventListener("change", onControlsChange)
 
     // Pointer picking & floor-plane dragging
     const raycaster = new THREE.Raycaster()
@@ -676,6 +712,7 @@ export default function Room3DViewer({
           setGroupHighlight(old.group, "none")
         }
         hoveredIdRef.current = null
+        wakeRenderer(15)
       }
       setHoverTip(null)
     }
@@ -762,6 +799,7 @@ export default function Room3DViewer({
             if (selectedIdRef.current !== id) {
               setGroupHighlight(hit, "hover")
             }
+            wakeRenderer(15)
           }
           renderer.domElement.style.cursor = "grab"
           const mp = entry.placed.element.matchedProduct
@@ -833,6 +871,7 @@ export default function Room3DViewer({
       camera.aspect = width / height
       camera.updateProjectionMatrix()
       renderer.setSize(width, height, false)
+      wakeRenderer(30)
     })
     ro.observe(mount)
 
@@ -845,10 +884,21 @@ export default function Room3DViewer({
       if (isScanningRef.current && renderedInitial) {
         return
       }
-      renderedInitial = true
 
       const goal = cameraGoalRef.current
+      if (!renderedInitial) {
+        renderedInitial = true
+      } else if (!goal && !dragId && wakeFramesRef.current <= 0) {
+        // Sleep at 0% GPU/CPU on mobile & desktop when scene is completely stationary
+        return
+      }
+
+      if (wakeFramesRef.current > 0) {
+        wakeFramesRef.current -= 1
+      }
+
       if (goal) {
+        wakeFramesRef.current = Math.max(wakeFramesRef.current, 15)
         camera.position.lerp(goal.position, 0.09)
         controls.target.lerp(goal.target, 0.09)
         if (
@@ -879,6 +929,7 @@ export default function Room3DViewer({
       window.cancelAnimationFrame(rafId)
       ro.disconnect()
       controls.removeEventListener("start", onControlsStart)
+      controls.removeEventListener("change", onControlsChange)
       renderer.domElement.removeEventListener("pointerdown", onPointerDown)
       renderer.domElement.removeEventListener("pointermove", onPointerMove)
       renderer.domElement.removeEventListener("pointerup", onPointerUp)
@@ -900,7 +951,7 @@ export default function Room3DViewer({
         mount.removeChild(renderer.domElement)
       }
     }
-  }, [roomDims, webglError, applySelection, syncSelectionRing, patchObjectOverride])
+  }, [roomDims, webglError, applySelection, syncSelectionRing, patchObjectOverride, wakeRenderer])
 
   // Live Sync: Room Finishing Studio settings (walls, ceramic/floor, lighting)
   useEffect(() => {
@@ -918,7 +969,8 @@ export default function Room3DViewer({
               : 0xe7e0d6
       sceneRef.current.background = new THREE.Color(bgHex)
     }
-  }, [finish])
+    wakeRenderer(45)
+  }, [finish, wakeRenderer])
 
   // Live Sync: Reconcile reconstructed 3D furniture meshes + user overrides
   useEffect(() => {
@@ -992,7 +1044,8 @@ export default function Room3DViewer({
     }
 
     syncSelectionRing(selectedIdRef.current)
-  }, [placedObjects, objectOverrides, syncSelectionRing])
+    wakeRenderer(45)
+  }, [placedObjects, objectOverrides, syncSelectionRing, wakeRenderer])
 
   if (webglError) {
     return (
@@ -1010,7 +1063,7 @@ export default function Room3DViewer({
       className={`relative overflow-hidden border border-border bg-[#e7e0d6] select-none ${
         isFullscreen
           ? "fixed inset-0 z-50 rounded-none w-screen h-screen"
-          : "w-full aspect-video rounded-2xl shadow-inner"
+          : "w-full h-[400px] sm:h-auto sm:min-h-[450px] sm:aspect-video rounded-2xl shadow-inner"
       }`}
     >
       {/* WebGL Canvas */}
@@ -1042,7 +1095,7 @@ export default function Room3DViewer({
       )}
 
       {/* Top-Left Camera Controls */}
-      <div className="absolute top-3 left-3 z-20 flex flex-wrap items-center gap-1.5 rounded-full bg-card/90 backdrop-blur-md border border-border/80 p-1.5 shadow-sm">
+      <div className="absolute top-2.5 left-2.5 sm:top-3 sm:left-3 z-20 flex items-center gap-0.5 sm:gap-1.5 rounded-full bg-card/90 backdrop-blur-md border border-border/80 p-1 sm:p-1.5 shadow-sm">
         <PresetBtn
           active={activePreset === "inside"}
           onClick={() => moveToCameraPreset("inside")}
@@ -1064,7 +1117,7 @@ export default function Room3DViewer({
         <button
           type="button"
           onClick={handleResetLayout}
-          className="inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold text-muted-foreground hover:bg-muted hover:text-foreground transition"
+          className="inline-flex items-center gap-1.5 rounded-full px-2 sm:px-3 py-1.5 text-xs font-semibold text-muted-foreground hover:bg-muted hover:text-foreground transition"
           title="Reset camera and object positions"
         >
           <RotateCcw size={13} />
@@ -1073,13 +1126,13 @@ export default function Room3DViewer({
       </div>
 
       {/* Top-Right Studio Controls */}
-      <div className="absolute top-3 right-3 z-20 flex items-center gap-1.5">
+      <div className="absolute top-2.5 right-2.5 sm:top-3 sm:right-3 z-20 flex items-center gap-1.5">
         {sourceImageUrl && (
           <button
             type="button"
             onClick={() => setShowPhotoOverlay((prev) => !prev)}
             aria-pressed={showPhotoOverlay}
-            className={`inline-flex items-center gap-1.5 rounded-full px-3 py-2 text-xs font-semibold border backdrop-blur-md shadow-sm transition ${
+            className={`hidden sm:inline-flex items-center gap-1.5 rounded-full px-3 py-2 text-xs font-semibold border backdrop-blur-md shadow-sm transition ${
               showPhotoOverlay
                 ? "bg-foreground text-white border-foreground"
                 : "bg-card/90 text-foreground border-border/80 hover:bg-card"
@@ -1095,23 +1148,23 @@ export default function Room3DViewer({
           type="button"
           onClick={() => setShowFinishing((prev) => !prev)}
           aria-expanded={showFinishing}
-          className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-2 text-xs font-semibold border backdrop-blur-md shadow-sm transition ${
+          className={`inline-flex items-center gap-1.5 rounded-full px-3 sm:px-3.5 py-1.5 sm:py-2 text-xs font-semibold border backdrop-blur-md shadow-sm transition ${
             showFinishing
               ? "bg-accent text-white border-accent"
               : "bg-card/90 text-foreground border-border/80 hover:bg-card"
           }`}
         >
-          <Paintbrush size={14} />
+          <Paintbrush size={13} />
           <span>Finishing</span>
         </button>
 
         <button
           type="button"
           onClick={handleToggleFullscreen}
-          className="inline-flex items-center justify-center w-9 h-9 rounded-full bg-card/90 backdrop-blur-md border border-border/80 text-foreground hover:bg-card shadow-sm transition"
+          className="inline-flex items-center justify-center w-8 h-8 sm:w-9 sm:h-9 rounded-full bg-card/90 backdrop-blur-md border border-border/80 text-foreground hover:bg-card shadow-sm transition"
           aria-label={isFullscreen ? "Exit fullscreen" : "Enter fullscreen"}
         >
-          {isFullscreen ? <Minimize2 size={15} /> : <Maximize2 size={15} />}
+          {isFullscreen ? <Minimize2 size={14} /> : <Maximize2 size={14} />}
         </button>
       </div>
 
@@ -1336,7 +1389,7 @@ function PresetBtn({ active, onClick, icon, label }: PresetBtnProps) {
       type="button"
       onClick={onClick}
       aria-pressed={active}
-      className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold transition ${
+      className={`inline-flex items-center gap-1.5 rounded-full px-2 sm:px-3 py-1.5 text-xs font-semibold transition ${
         active
           ? "bg-accent text-white shadow-xs"
           : "text-muted-foreground hover:bg-muted hover:text-foreground"

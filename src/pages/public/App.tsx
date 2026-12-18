@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from "react"
 import { Link, useNavigate } from "react-router-dom"
-import { ArrowRight, Search, UploadCloud } from "lucide-react"
+import { ArrowRight, Search, Sparkles, UploadCloud } from "lucide-react"
 import BrandLogo from "@/components/BrandLogo"
 import NavbarUserMenu from "@/components/NavbarUserMenu"
 import {
@@ -95,8 +95,8 @@ export default function App() {
     <div className="bg-background text-foreground font-sans min-h-screen">
       {/* Single Clean Sticky Header */}
       <header className="sticky top-0 z-50 bg-white/95 backdrop-blur-md border-b border-border">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 py-4 flex items-center justify-between gap-6">
-          <BrandLogo />
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 py-3 sm:py-4 flex items-center justify-between gap-3 sm:gap-6">
+          <BrandLogo size="sm" />
 
           <form
             onSubmit={handleSearch}
@@ -117,7 +117,7 @@ export default function App() {
             />
           </form>
 
-          <div className="flex items-center gap-5">
+          <div className="flex items-center gap-3 sm:gap-5">
             <Link
               to="/vendor/store"
               onMouseEnter={prefetchStoreRoute}
@@ -130,12 +130,34 @@ export default function App() {
               to="/dashboard/upload"
               onMouseEnter={prefetchUploadRoute}
               onFocus={prefetchUploadRoute}
-              className="hidden sm:inline text-sm font-medium text-muted-foreground hover:text-foreground transition-colors"
+              className="hidden sm:inline-flex items-center gap-1.5 rounded-full bg-accent/10 hover:bg-accent text-accent hover:text-white px-4 py-1.5 text-sm font-semibold transition-colors whitespace-nowrap"
             >
+              <Sparkles size={14} aria-hidden="true" />
               AI Studio
             </Link>
             <NavbarUserMenu />
           </div>
+        </div>
+
+        {/* Mobile Quick Switcher: AI Studio (2D -> 3D) vs Store */}
+        <div className="sm:hidden grid grid-cols-2 gap-2 px-4 pb-2.5">
+          <Link
+            to="/dashboard/upload"
+            onTouchStart={prefetchUploadRoute}
+            onFocus={prefetchUploadRoute}
+            className="inline-flex items-center justify-center gap-1.5 rounded-full bg-accent text-white py-2 px-3 text-xs font-semibold shadow-xs active:scale-[0.98] transition"
+          >
+            <Sparkles size={13} aria-hidden="true" />
+            AI Studio (2D → 3D)
+          </Link>
+          <Link
+            to="/vendor/store"
+            onTouchStart={prefetchStoreRoute}
+            onFocus={prefetchStoreRoute}
+            className="inline-flex items-center justify-center gap-1.5 rounded-full bg-muted text-foreground py-2 px-3 text-xs font-semibold border border-border/80 active:scale-[0.98] transition"
+          >
+            Furniture Store
+          </Link>
         </div>
       </header>
 
@@ -172,10 +194,11 @@ export default function App() {
                 to="/dashboard/upload"
                 onMouseEnter={prefetchUploadRoute}
                 onFocus={prefetchUploadRoute}
+                onTouchStart={prefetchUploadRoute}
                 className="inline-flex items-center gap-2 rounded-full bg-accent hover:bg-accent-hover text-white font-semibold px-7 py-3.5 text-sm transition-colors"
               >
                 <UploadCloud size={17} aria-hidden="true" />
-                Upload Design
+                Upload Design (2D → 3D)
               </Link>
 
               <Link

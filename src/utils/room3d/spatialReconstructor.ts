@@ -378,7 +378,8 @@ export function buildDynamicLightingRig(
   scene: THREE.Scene,
   dims: RoomDimensions,
   initialMood: LightingMoodId,
-  initialBrightness: number
+  initialBrightness: number,
+  shadowMapSize = 2048
 ): DynamicLightingRig {
   const group = new THREE.Group()
 
@@ -389,8 +390,8 @@ export function buildDynamicLightingRig(
   const keyLight = new THREE.DirectionalLight(0xfff0da, 1.35)
   keyLight.position.set(-dims.width * 0.9, dims.height * 2.0, dims.depth * 0.7)
   keyLight.castShadow = true
-  keyLight.shadow.mapSize.width = 2048
-  keyLight.shadow.mapSize.height = 2048
+  keyLight.shadow.mapSize.width = shadowMapSize
+  keyLight.shadow.mapSize.height = shadowMapSize
   keyLight.shadow.camera.near = 0.5
   keyLight.shadow.camera.far = 22
   const span = Math.max(dims.width, dims.depth) * 0.82

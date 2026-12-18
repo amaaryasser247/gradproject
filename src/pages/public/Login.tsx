@@ -219,6 +219,7 @@ export default function Login() {
             Don't have an account?{" "}
             <Link
               to="/signup"
+              state={location.state}
               className="text-accent font-semibold hover:underline"
             >
               Sign Up

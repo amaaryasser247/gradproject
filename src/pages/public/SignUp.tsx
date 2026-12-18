@@ -2,7 +2,7 @@ import { useEffect, useState, type ChangeEvent } from "react"
 import axios from "axios"
 import { useForm, useWatch, type FieldErrors } from "react-hook-form"
 import { zodResolver } from "@hookform/resolvers/zod"
-import { Link, useNavigate } from "react-router-dom"
+import { Link, useLocation, useNavigate } from "react-router-dom"
 import BrandLogo from "@/components/BrandLogo"
 import {
   User,
@@ -34,12 +34,22 @@ import {
 
 type VendorErrors = FieldErrors<Extract<RegisterInput, { role: "vendor" }>>
 
+interface LocationState {
+  from?: { pathname?: string; search?: string; hash?: string }
+}
+
 export default function SignUp() {
   const navigate = useNavigate()
+  const location = useLocation()
   const { login } = useAuth()
   const [logoPreview, setLogoPreview] = useState("")
   const [submitError, setSubmitError] = useState("")
   const [showPassword, setShowPassword] = useState(false)
+
+  const fromState = (location.state as LocationState | null)?.from
+  const fromPath = fromState?.pathname
+    ? `${fromState.pathname}${fromState.search ?? ""}${fromState.hash ?? ""}`
+    : null
 
   const {
     register,
@@ -109,7 +119,13 @@ export default function SignUp() {
 
       const resolvedRole = user?.role ?? values.role
       prefetchForRole(resolvedRole)
-      navigate(getRoleHomePath(resolvedRole), { replace: true })
+      const target =
+        fromPath && fromPath !== "/login" && fromPath !== "/signup"
+          ? fromPath
+          : resolvedRole === "vendor"
+            ? getRoleHomePath(resolvedRole)
+            : "/dashboard/upload"
+      navigate(target, { replace: true })
     } catch (error: unknown) {
       // Backend returns an empty 500 when the email already exists
       if (axios.isAxiosError(error) && error.response?.status === 500) {
@@ -584,7 +600,11 @@ export default function SignUp() {
 
           <p className="text-center mt-6 text-sm">
             Already have an account?{" "}
-            <Link to="/login" className="text-accent font-medium hover:underline">
+            <Link
+              to="/login"
+              state={location.state}
+              className="text-accent font-medium hover:underline"
+            >
               Sign In
             </Link>
           </p>

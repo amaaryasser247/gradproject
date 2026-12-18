@@ -131,7 +131,7 @@ export default function RoomFinishingPanel({
 
   return (
     <aside
-      className="absolute top-14 right-3 bottom-3 z-30 w-72 sm:w-80 rounded-2xl bg-card/95 backdrop-blur-md border border-border shadow-2xl flex flex-col overflow-hidden"
+      className="absolute left-2.5 right-2.5 bottom-2.5 top-auto max-h-[58%] sm:left-auto sm:top-14 sm:right-3 sm:bottom-3 sm:max-h-none z-30 sm:w-80 rounded-2xl bg-card/95 backdrop-blur-md border border-border shadow-2xl flex flex-col overflow-hidden"
       aria-label="Room Finishing Studio"
     >
       {/* Panel Header */}

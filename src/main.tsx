@@ -14,6 +14,7 @@ import "@fontsource/josefin-sans/latin-700.css"
 import "./index.css"
 import PageLoader from "@/components/PageLoader"
 import ProtectedRoute from "@/components/ProtectedRoute"
+import ScrollToTop from "@/components/ScrollToTop"
 import { AuthProvider } from "@/auth/AuthProvider"
 import { queryClient } from "@/queries/queryClient"
 
@@ -60,6 +61,7 @@ const handleLogoutClearCache = () => {
 ReactDOM.createRoot(rootElement).render(
   <QueryClientProvider client={queryClient}>
     <BrowserRouter>
+      <ScrollToTop />
       <AuthProvider onLogout={handleLogoutClearCache}>
         <Suspense fallback={<PageLoader />}>
           <Routes>
@@ -112,10 +114,11 @@ ReactDOM.createRoot(rootElement).render(
               element={<Navigate to="/vendor/categories" />}
             />
 
+            {/* AI Studio: accessible to any authenticated user so tapping AI Studio never bounces to Store/Products */}
             <Route
               path="/dashboard"
               element={
-                <ProtectedRoute allowedRoles={["designer"]}>
+                <ProtectedRoute>
                   <DashboardLayout />
                 </ProtectedRoute>
               }
